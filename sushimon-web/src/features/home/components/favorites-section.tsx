@@ -99,5 +99,7 @@ export function HomeFootnote() {
   const bootstrap = useHomeBootstrap();
   const count = bootstrap.data?.productCount ?? 0;
   if (count === 0) return null;
-  return <p className="text-center text-[12px] text-muted">{t('footnote', { a: count })}</p>;
+  return (
+    <p className="text-center text-[12px] font-semibold text-fg">{t('footnote', { a: count })}</p>
+  );
 }
