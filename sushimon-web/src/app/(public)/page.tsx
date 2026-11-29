@@ -14,14 +14,16 @@ export default function PublicHome() {
   return (
     <>
       <HomeHero />
-      <div className="wrap flex flex-col gap-4 pt-4 short:gap-3 short:pt-3 sm:gap-6 sm:pt-6">
-        <PromoCarousel />
-        <ActionCards />
-        <ActiveOrderBanner />
-        <LastOrderCard />
-        <FavoritesSection />
-        <JobsBanner />
-        <HomeFootnote />
+      <div className="home-photo-bg -mb-16 pb-24 md:-mb-24 md:pb-32">
+        <div className="wrap flex flex-col gap-4 pt-4 short:gap-3 short:pt-3 sm:gap-6 sm:pt-6">
+          <PromoCarousel />
+          <ActionCards />
+          <ActiveOrderBanner />
+          <LastOrderCard />
+          <FavoritesSection />
+          <JobsBanner />
+          <HomeFootnote />
+        </div>
       </div>
     </>
   );

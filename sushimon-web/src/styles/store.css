@@ -531,3 +531,39 @@
     padding: 6pt 8pt;
   }
 }
+
+/* Fondo del Inicio (zona «¿Tenés hambre?» y debajo): fachada del restaurante, una imagen por ancho
+   (public/brand/restaurant). El velo del color de fondo del tema mantiene legibles los títulos sobre la foto. */
+[data-zone='store'] .home-photo-bg {
+  --home-veil: linear-gradient(
+    180deg,
+    rgb(var(--bg) / 0.55) 0%,
+    rgb(var(--bg) / 0.6) 70%,
+    rgb(var(--bg) / 0.75) 100%
+  );
+  background-color: rgb(var(--bg));
+  background-image: var(--home-veil), url('/brand/restaurant/fondo-movil.webp');
+  background-position: center top;
+  background-repeat: no-repeat;
+  background-size: cover;
+}
+@media (min-width: 640px) {
+  [data-zone='store'] .home-photo-bg {
+    background-image: var(--home-veil), url('/brand/restaurant/fondo-sm.webp');
+  }
+}
+@media (min-width: 768px) {
+  [data-zone='store'] .home-photo-bg {
+    background-image: var(--home-veil), url('/brand/restaurant/fondo-md.webp');
+  }
+}
+@media (min-width: 1024px) {
+  [data-zone='store'] .home-photo-bg {
+    background-image: var(--home-veil), url('/brand/restaurant/fondo-lg.webp');
+  }
+}
+@media (min-width: 1536px) {
+  [data-zone='store'] .home-photo-bg {
+    background-image: var(--home-veil), url('/brand/restaurant/fondo-2xl.webp');
+  }
+}
