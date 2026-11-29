@@ -3,6 +3,7 @@
 import { useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useId, useState } from 'react';
+import { Moni } from '@/components/art/Moni';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { SearchInput } from '@/components/ui/SearchInput';
 import { Skeleton } from '@/components/ui/Skeleton';
@@ -91,9 +92,18 @@ export function MenuScreen() {
 
   return (
     <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_360px] xl:grid-cols-[minmax(0,1fr)_400px]">
-      <div className="min-w-0 pb-16 md:pb-24">
+      <div className="relative min-w-0 pb-16 md:pb-24">
         <MenuHeader tree={tree} active={active} />
-        <div className="wrap pt-4">
+        {/* Moni de fondo (decorativa, con opacidad; se desplaza con la página). Va ANTES del contenido para quedar debajo. */}
+        <Moni
+          pose="standing"
+          className="pointer-events-none absolute right-2 top-[300px] hidden h-[520px] w-auto opacity-25 lg:block"
+        />
+        <Moni
+          pose="pose"
+          className="pointer-events-none absolute bottom-24 left-2 hidden h-[520px] w-auto opacity-25 lg:block"
+        />
+        <div className="wrap relative pt-4">
           <div role="status" aria-live="polite" className="sr-only">
             {announcement}
           </div>
@@ -142,7 +152,11 @@ export function MenuScreen() {
               }}
             />
           ) : tree.length === 0 || sections.length === 0 ? (
-            <EmptyState title={t('menu.emptyTitle')} description={t('menu.emptySub')} />
+            <EmptyState
+              moni="cheeks"
+              title={t('menu.emptyTitle')}
+              description={t('menu.emptySub')}
+            />
           ) : searching ? (
             <MenuSearchResults
               q={query}

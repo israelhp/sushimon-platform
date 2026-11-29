@@ -3,6 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useEffect, useState, type FormEvent } from 'react';
+import { Moni } from '@/components/art/Moni';
 import { BoLogo, IconLock } from '@/components/icons/bo';
 import { SimulationBadge } from '@/components/ui/SimulationBadge';
 import { useToast } from '@/components/ui/Toast';
@@ -79,6 +80,7 @@ function DemoLoginScreen() {
   return (
     <div className="auth">
       <aside className="auth-brand sg sg-navy">
+        <Moni pose="chopsticks" className="auth-moni" />
         <div className="auth-logo">
           <BoLogo />
         </div>
@@ -263,6 +265,7 @@ function GoogleLoginScreen() {
   return (
     <div className="auth">
       <aside className="auth-brand sg sg-navy">
+        <Moni pose="chopsticks" className="auth-moni" />
         <div className="auth-logo">
           <BoLogo />
         </div>

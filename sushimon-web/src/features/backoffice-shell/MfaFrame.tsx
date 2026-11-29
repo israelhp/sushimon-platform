@@ -2,6 +2,7 @@
 
 import { useTranslations } from 'next-intl';
 import type { ReactNode } from 'react';
+import { Moni } from '@/components/art/Moni';
 import { BoLogo, IconLock } from '@/components/icons/bo';
 import { BoThemeButton } from './BoThemeButton';
 
@@ -21,6 +22,7 @@ export function MfaFrame({
   return (
     <div className="auth">
       <aside className="auth-brand sg sg-navy">
+        <Moni pose="chopsticks" className="auth-moni" />
         <div className="auth-logo">
           <BoLogo />
         </div>

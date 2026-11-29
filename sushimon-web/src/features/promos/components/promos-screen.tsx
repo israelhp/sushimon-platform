@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
 import { useId, useMemo, useState } from 'react';
 import { FoodArt } from '@/components/art/FoodArt';
+import { Moni } from '@/components/art/Moni';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Price } from '@/components/ui/Price';
 import { Skeleton } from '@/components/ui/Skeleton';
@@ -71,7 +72,11 @@ export function PromosScreen() {
   return (
     <>
       <section className="seigaiha seigaiha-accent relative flex h-[136px] items-center overflow-hidden sm:h-[160px] lg:h-[184px]">
-        <div className="wrap flex items-center justify-between gap-4">
+        <Moni
+          pose="cheeks"
+          className="pointer-events-none absolute bottom-0 right-[calc(max(0px,(100%_-_1200px)/2)_+_7.5rem)] hidden h-[215px] w-auto translate-y-[6%] xl:block"
+        />
+        <div className="wrap relative flex items-center justify-between gap-4">
           <div className="min-w-0">
             <p
               className="font-jp text-[12px] tracking-[0.3em] text-neutral-900/75 sm:text-[13px]"
@@ -140,6 +145,7 @@ export function PromosScreen() {
           <ErrorNotice onRetry={retry} />
         ) : empty ? (
           <EmptyState
+            moni="chopsticks"
             title={t('emptyTitle')}
             description={t('emptySub')}
             action={

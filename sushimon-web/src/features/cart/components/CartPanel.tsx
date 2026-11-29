@@ -92,6 +92,7 @@ export function CartPanelBody({
           title={t('cart.empty')}
           description={t('cart.emptySub')}
           compact={!emptyAction}
+          moni="ramen"
           action={
             emptyAction ? (
               <Link

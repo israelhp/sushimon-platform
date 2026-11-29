@@ -13,6 +13,7 @@ import {
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import type { ReactNode } from 'react';
+import { Moni } from '@/components/art/Moni';
 import { SimulationBadge } from '@/components/ui/SimulationBadge';
 import { useToast } from '@/components/ui/Toast';
 import { useAuth } from '@/features/session/auth-provider';
@@ -86,7 +87,11 @@ function SignedOutHub() {
   return (
     <div className="wrap max-w-[720px] pb-10 pt-5 sm:pt-8">
       <Heading />
-      <section className="seigaiha seigaiha-sky relative overflow-hidden rounded-3xl p-5 text-white shadow-card sm:p-7">
+      <section className="seigaiha seigaiha-sky relative overflow-hidden rounded-3xl p-5 text-white shadow-card sm:p-7 sm:pr-[210px]">
+        <Moni
+          pose="cheeks"
+          className="pointer-events-none absolute bottom-0 right-4 hidden h-[190px] w-auto translate-y-[6%] sm:block"
+        />
         <h2 className="disp text-[24px] sm:text-[30px]">{t('signedOutTitle')}</h2>
         <p className="m-0 mt-1.5 max-w-[54ch] text-[15px] text-white/90">{t('signedOutText')}</p>
         <button

@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
-import { IconLock } from '@/components/icons/bo';
+import { Moni } from '@/components/art/Moni';
 import { useShell } from './shell-context';
 import { screenHref } from './nav';
 import { homeScreen } from '@/lib/permissions';
@@ -18,7 +18,7 @@ export function ForbiddenScreen({ reason = 'role' }: { reason?: 'role' | 'server
   return (
     <div className="page">
       <div className="empty" role="alert">
-        <IconLock size="md" />
+        <Moni pose="stop" className="h-[210px] w-auto" />
         <h1 className="empty-t">{t('title')}</h1>
         <div className="sm">
           {reason === 'server' ? t('bodyServer') : t('body', { role: tr(role) })}

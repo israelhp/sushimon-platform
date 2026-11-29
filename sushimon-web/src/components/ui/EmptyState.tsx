@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { FoodArt, type FoodArtKind } from '@/components/art/FoodArt';
+import { Moni, type MoniPose } from '@/components/art/Moni';
 import { cn } from '@/lib/cn';
 import type { Zone } from './zone';
 
@@ -11,6 +12,8 @@ export interface EmptyStateProps {
   zone?: Zone;
   /** Tienda: ilustración en círculo `tile-cream` (por defecto `roll`, como el carrito vacío). `null` para ocultarla. */
   art?: FoodArtKind | null;
+  /** Tienda: ilustración de Moni en lugar de la de comida (sin círculo). */
+  moni?: MoniPose;
   /** Tienda: tamaño compacto (ilustración de 72 px). */
   compact?: boolean;
   className?: string;
@@ -26,6 +29,7 @@ export function EmptyState({
   action,
   zone = 'store',
   art = 'roll',
+  moni,
   compact = false,
   className,
 }: EmptyStateProps) {
@@ -45,7 +49,9 @@ export function EmptyState({
         className,
       )}
     >
-      {art ? (
+      {moni ? (
+        <Moni pose={moni} className={compact ? 'h-[150px] w-auto' : 'h-[220px] w-auto'} />
+      ) : art ? (
         <span className="tile-cream inline-flex rounded-full p-4">
           <FoodArt kind={art} className={compact ? 'h-[72px] w-[72px]' : 'h-[96px] w-[96px]'} />
         </span>
