@@ -27,13 +27,18 @@ async function place(over: Partial<OrderCreateRequest> = {}) {
     branchId: 'sucursal-1',
     lines: [{ productId: 'dumplings', quantity: 2, selections: [] }],
   };
-  const fulfillment = { type: 'PICKUP' as const };
+  const fulfillment = {
+    type: 'DELIVERY' as const,
+    municipalityId: 'mun-guatemala-guatemala',
+    zone: 'Zona 10',
+  };
   const quote = await quoteCheckout(h.client, { cart, fulfillment });
   const created: OrderCreated = await createOrder(
     h.client,
     {
       cart,
       fulfillment,
+      deliveryAddress: { addressLine: '6a avenida 10-50', referenceNote: '' },
       quoteToken: quote.quote.token as string,
       contact: { fullName: 'Ana López', phone: '5555-1234' },
       paymentMethodPreference: 'cash',
@@ -373,14 +378,14 @@ describe('OrderTrackingScreen en mock (simulación rotulada con la forma real)',
       expect(screen.getByTestId('status-label')).toHaveTextContent('Aceptado por la sucursal'),
     );
     expect(screen.getAllByTestId('timeline-event')).toHaveLength(2);
-    for (const text of ['En preparación', 'Listo para recoger']) {
+    for (const text of ['En preparación', 'Listo, esperando entrega', 'En camino']) {
       await user.click(advance());
       await waitFor(() => expect(screen.getByTestId('status-label')).toHaveTextContent(text));
     }
     await user.click(advance());
-    await waitFor(() => expect(screen.getByTestId('status-label')).toHaveTextContent('Recogido'));
+    await waitFor(() => expect(screen.getByTestId('status-label')).toHaveTextContent('Entregado'));
     expect(screen.queryByRole('button', { name: /siguiente estado/i })).not.toBeInTheDocument();
-    expect(screen.getAllByTestId('timeline-event')).toHaveLength(5);
+    expect(screen.getAllByTestId('timeline-event')).toHaveLength(6);
   });
 
   it('sin la credencial (otra pestaña) en mock: el mismo «acceso perdido»', async () => {

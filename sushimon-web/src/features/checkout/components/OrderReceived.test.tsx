@@ -18,7 +18,11 @@ const asHttp = (backend: DataClient) =>
 
 async function place(
   over: Partial<OrderCreateRequest> = {},
-  fulfillment: OrderCreateRequest['fulfillment'] = { type: 'PICKUP' },
+  fulfillment: OrderCreateRequest['fulfillment'] = {
+    type: 'DELIVERY',
+    municipalityId: 'mun-guatemala-guatemala',
+    zone: 'Zona 10',
+  },
 ): Promise<{ created: OrderCreated; backend: DataClient }> {
   const h = createHarness();
   const cart = {
@@ -31,6 +35,7 @@ async function place(
     {
       cart,
       fulfillment,
+      deliveryAddress: { addressLine: '6a avenida 10-50', referenceNote: '' },
       quoteToken: quote.quote.token as string,
       contact: { fullName: 'Ana López', phone: '5555-1234' },
       paymentMethodPreference: 'cash',
@@ -75,12 +80,12 @@ describe('OrderDetail con la API real (http): pedido recibido', () => {
       'Recibido: el restaurante aún no lo procesa',
     );
     expect(screen.getByText(/2 × /)).toBeInTheDocument();
-    expect(screen.getByTestId('order-total')).toHaveTextContent('106');
+    expect(screen.getByTestId('order-total')).toHaveTextContent('Q121.00');
     expect(screen.getByText('****1234')).toBeInTheDocument();
-    // F24: pago en efectivo REAL y PENDIENTE (nada cobrado), con la instrucción del retiro.
+    // F24: pago en efectivo REAL y PENDIENTE (nada cobrado), con la instrucción para la entrega a domicilio.
     expect(screen.getByTestId('payment-line')).toHaveTextContent('Pago en efectivo: Pendiente');
     expect(screen.getByTestId('payment-hint')).toHaveTextContent(
-      'Realiza el pago en efectivo cuando recojas tu pedido en la sucursal.',
+      'Realiza el pago en efectivo cuando recibas tu pedido.',
     );
     expect(screen.queryByTestId('payment-receipt')).not.toBeInTheDocument();
     const page = screen.getByTestId('order-received');
@@ -299,7 +304,7 @@ describe('OrderDetail con la API real (http): pedido recibido', () => {
     expect(
       await screen.findByRole('heading', { level: 1, name: 'Detalle de tu pedido' }),
     ).toBeInTheDocument();
-    expect(screen.getByTestId('order-status')).toHaveTextContent('Recogido');
+    expect(screen.getByTestId('order-status')).toHaveTextContent('Entregado');
     expect(screen.queryByTestId('save-note')).not.toBeInTheDocument();
     expect(screen.queryByText('¡Recibimos tu pedido!')).not.toBeInTheDocument();
     expect(screen.getByTestId('reorder')).toHaveClass('btn-primary');
@@ -328,7 +333,7 @@ describe('OrderDetail con la API real (http): pedido recibido', () => {
     ).toBeInTheDocument();
     expect(screen.getByTestId('payment-line')).toHaveTextContent('Cash payment: Pending');
     expect(screen.getByTestId('payment-hint')).toHaveTextContent(
-      'Pay in cash when you pick up your order at the branch.',
+      'Pay in cash when you receive your order.',
     );
   });
 });
