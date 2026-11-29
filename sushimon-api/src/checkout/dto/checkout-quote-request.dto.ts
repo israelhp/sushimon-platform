@@ -22,7 +22,7 @@ import { MAX_LINE_QUANTITY } from '../checkout-policy.js';
 /**
  * Cuerpo de `POST /v1/checkout/quote` (contrato: `CheckoutQuoteRequest`). Lista blanca estricta en TODOS los niveles
  * (`forbidNonWhitelisted` global + `@ValidateNested`/`@Type`): cualquier propiedad de precio, tarifa, descuento o total
- * => 400. NO hay `@ArrayMaxSize` en `lines`/`selections`: los topes de cantidad de la cotización se aplican en
+ * => 400. NO hay `@ArrayMaxSize` en `lines`: los topes de cantidad de la cotización se aplican en
  * `assertQuoteLimits` para responder 400 `QUOTE_LIMITS_EXCEEDED` (código estable), no un 400 genérico.
  */
 
@@ -34,22 +34,6 @@ const MONEY = /^[0-9]{1,9}\.[0-9]{2}$/;
  */
 const OptionalNotNull = (): PropertyDecorator => ValidateIf((_o, v) => v !== undefined);
 
-export class CartSelectionInputDto {
-  @ApiProperty({ type: String, format: 'uuid' })
-  @IsUUID('all', { message: 'groupId: debe ser un UUID' })
-  groupId!: string;
-
-  @ApiProperty({ type: String, format: 'uuid' })
-  @IsUUID('all', { message: 'optionId: debe ser un UUID' })
-  optionId!: string;
-
-  @ApiProperty({ type: Number, minimum: 1, maximum: 1 })
-  @IsInt({ message: 'quantity: debe ser entero' })
-  @Min(1, { message: 'quantity: debe ser 1' })
-  @Max(1, { message: 'quantity: debe ser 1' })
-  quantity!: number;
-}
-
 export class CartLineInputDto {
   @ApiProperty({ type: String, format: 'uuid' })
   @IsUUID('all', { message: 'productId: debe ser un UUID' })
@@ -60,12 +44,6 @@ export class CartLineInputDto {
   @Min(1, { message: 'quantity: mínimo 1' })
   @Max(MAX_LINE_QUANTITY, { message: `quantity: máximo ${MAX_LINE_QUANTITY}` })
   quantity!: number;
-
-  @ApiProperty({ type: [CartSelectionInputDto] })
-  @IsArray({ message: 'selections: debe ser un arreglo' })
-  @ValidateNested({ each: true })
-  @Type(() => CartSelectionInputDto)
-  selections!: CartSelectionInputDto[];
 }
 
 export class CartQuoteInputDto {

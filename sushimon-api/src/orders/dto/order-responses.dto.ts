@@ -2,14 +2,6 @@ import { ApiProperty } from '@nestjs/swagger';
 
 /** Esquemas de respuesta de `/v1/orders` (contrato: `OrderDetail`, `OrderCreated`…). Importes: cadenas `"85.00"` en GTQ. */
 
-export class OrderDetailModifierDto {
-  @ApiProperty({ type: String })
-  name!: string;
-
-  @ApiProperty({ type: String, example: '5.00' })
-  extraPrice!: string;
-}
-
 export class OrderDetailLineDto {
   @ApiProperty({ type: String })
   productName!: string;
@@ -19,12 +11,6 @@ export class OrderDetailLineDto {
 
   @ApiProperty({ type: String })
   unitPrice!: string;
-
-  @ApiProperty({ type: [OrderDetailModifierDto] })
-  modifiers!: OrderDetailModifierDto[];
-
-  @ApiProperty({ type: String })
-  extrasPerUnit!: string;
 
   @ApiProperty({ type: String })
   lineSubtotal!: string;
@@ -123,9 +109,6 @@ export class OrderDetailDto {
 
   @ApiProperty({ type: String })
   subtotal!: string;
-
-  @ApiProperty({ type: String })
-  extrasTotal!: string;
 
   @ApiProperty({ type: String })
   discountTotal!: string;

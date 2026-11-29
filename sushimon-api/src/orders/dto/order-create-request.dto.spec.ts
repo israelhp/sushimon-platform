@@ -3,7 +3,7 @@ import { OrderCreateRequestDto } from './order-create-request.dto.js';
 
 const U = '00000000-0000-4000-8000-000000000001';
 const valid = () => ({
-  cart: { branchId: U, lines: [{ productId: U, quantity: 1, selections: [] }] },
+  cart: { branchId: U, lines: [{ productId: U, quantity: 1 }] },
   fulfillment: { type: 'DELIVERY', municipalityId: U, zone: 'Zona 10' },
   deliveryAddress: { addressLine: 'Calle 1-23' },
   quoteToken: 'v1.a.b',

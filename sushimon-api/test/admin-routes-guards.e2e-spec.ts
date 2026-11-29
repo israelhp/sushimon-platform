@@ -131,29 +131,6 @@ describe('Arquitectura: toda ruta /v1/admin exige StaffGuard y MfaGuard', () => 
     }
   });
 
-  it('las 9 rutas admin de modificadores (F12) están registradas y protegidas', async () => {
-    const { moduleRef, controllers, StaffGuard, MfaGuard } = await loadApp();
-    try {
-      const routes = adminRoutes(controllers).filter((r) =>
-        r.label.startsWith('AdminModifiersController.'),
-      );
-      expect(routes.map((r) => r.label).sort()).toEqual([
-        'AdminModifiersController.createGroup (/admin/modifier-groups)',
-        'AdminModifiersController.createModifier (/admin/modifier-groups/:id/modifiers)',
-        'AdminModifiersController.getGroup (/admin/modifier-groups/:id)',
-        'AdminModifiersController.getProductModifiers (/admin/products/:id/modifiers)',
-        'AdminModifiersController.listGroups (/admin/modifier-groups)',
-        'AdminModifiersController.reorder (/admin/modifier-groups/:id/modifiers/reorder)',
-        'AdminModifiersController.replaceProductGroups (/admin/products/:id/modifier-groups)',
-        'AdminModifiersController.updateGroup (/admin/modifier-groups/:id)',
-        'AdminModifiersController.updateModifier (/admin/modifiers/:id)',
-      ]);
-      expect(violations(routes, StaffGuard, MfaGuard)).toEqual([]);
-    } finally {
-      await moduleRef.close();
-    }
-  });
-
   it('las 4 rutas admin de precio y disponibilidad por sucursal (F13) están registradas y protegidas', async () => {
     const { moduleRef, controllers, StaffGuard, MfaGuard } = await loadApp();
     try {

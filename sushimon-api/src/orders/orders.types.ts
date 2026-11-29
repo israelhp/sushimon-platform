@@ -32,7 +32,6 @@ export interface OrderRecord {
   notes: string | null;
   status: string;
   subtotal: DecimalLike;
-  extrasTotal: DecimalLike;
   discountTotal: DecimalLike;
   deliveryFee: DecimalLike;
   total: DecimalLike;
@@ -52,18 +51,10 @@ export interface OrderRecord {
     productName: string;
     quantity: number;
     unitPrice: DecimalLike;
-    extrasPerUnit: DecimalLike;
     lineDiscount: DecimalLike;
     notes: string | null;
-    modifiers: { modifierName: string; unitExtraPrice: DecimalLike }[];
   }[];
   promotions: { promotionName: string; amount: DecimalLike }[];
-}
-
-export interface NewOrderModifier {
-  modifierId: string;
-  modifierName: string;
-  unitExtraPrice: string;
 }
 
 export interface NewOrderLine {
@@ -72,9 +63,7 @@ export interface NewOrderLine {
   productName: string;
   quantity: number;
   unitPrice: string;
-  extrasPerUnit: string;
   lineDiscount: string;
-  modifiers: NewOrderModifier[];
 }
 
 export interface NewOrderAddress {
@@ -99,7 +88,6 @@ export interface NewOrder {
   deliveryProvider: 'OWN' | null;
   notes: string | null;
   subtotal: string;
-  extrasTotal: string;
   discountTotal: string;
   deliveryFee: string;
   total: string;

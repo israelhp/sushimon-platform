@@ -329,12 +329,10 @@ export function toPublicDetail(
   row: ProductRow,
   info: VisibleCategoryInfo,
   media: readonly MediaRow[],
-  modifierGroups: PublicProductDetailView['modifierGroups'],
 ): PublicProductDetailView {
   return {
     ...toPublicView(row, info.ref, media),
     categoryAncestors: info.ancestors,
-    modifierGroups,
   };
 }
 

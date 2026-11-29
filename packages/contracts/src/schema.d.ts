@@ -148,7 +148,7 @@ export interface paths {
          *     no existe `customerId` en la ruta, la consulta ni el cuerpo. Los pedidos de INVITADO (`customer_id` NULL) NUNCA aparecen aquí (no hay vinculación
          *     automática por correo o teléfono, P59/P77): un invitado consulta cada pedido por separado con `X-Order-Token` (`getOrder`, `getOrderTracking`, `getOrderReceipt`).
          *     Un usuario sin fila de cliente recibe `items: []` (la lectura no crea el perfil). Un JWT inválido => 401.
-         *     LISTADO ligero: SIN líneas, modificadores, promociones, dirección ni historial (el detalle es `getOrder`, que se reutiliza; no existe `/v1/me/orders/{id}`).
+         *     LISTADO ligero: SIN líneas, promociones, dirección ni historial (el detalle es `getOrder`, que se reutiliza; no existe `/v1/me/orders/{id}`).
          *     `itemCount` = unidades (suma de cantidades) agregadas en SQL. Se incluyen TODOS los estados, también `rejected` y `cancelled` (P76); el motivo interno
          *     de rechazo/cancelación NUNCA se expone (P64). Filtros EN SQL: `status` (lista separada por comas del catálogo), `branchId`, `from`/`to` (instantes de `placedAt`;
          *     sin ellos se pagina todo el historial; con ambos el rango máximo es 366 días, si no 400). Orden FIJO `placedAt` descendente, `id` descendente; paginación por
@@ -1032,7 +1032,7 @@ export interface paths {
         put?: never;
         /**
          * Cotiza un carrito para el checkout (autoridad de precios; sin crear pedido)
-         * @description F19 (spec 020, ADR-0025). Calcula EN EL SERVIDOR líneas, extras, descuentos, tarifa de entrega y total de un carrito.
+         * @description F19 (spec 020, ADR-0025). Calcula EN EL SERVIDOR líneas, descuentos, tarifa de entrega y total de un carrito.
          *     NO crea pedidos, pagos ni entregas, NO reserva inventario y NO asigna repartidor (F20/F24/F25/F28/F29). Es un POST
          *     sin efectos (equivale a un cálculo): responde 200, no lleva `Idempotency-Key` y no se audita.
          *     **Acceso**: invitado o autenticado (`security` opcional). Sin `Authorization` se cotiza como invitado; un token
@@ -1042,9 +1042,8 @@ export interface paths {
          *     cliente VIO y es una PISTA no autoritativa (produce avisos `PRICE_CHANGED`/`TOTAL_CHANGED`, jamás cambia un cálculo).
          *     Cualquier otra propiedad (precio, tarifa, descuento, total) => 400.
          *     **Dinero**: cadenas decimales de 2 posiciones en GTQ; aritmética en centavos enteros (`PromotionEvaluator` de F15,
-         *     medio hacia arriba en porcentajes). `subtotal = Σ (precio unitario de sucursal + extras) × cantidad` de las líneas
-         *     compradas; `total = subtotal − discountTotal + deliveryFee`. Las promociones descuentan solo el producto, nunca los
-         *     extras (F15 D15.6); una promoción por línea (la de mayor ahorro), jamás se apilan.
+         *     medio hacia arriba en porcentajes). `subtotal = Σ precio unitario de sucursal × cantidad` de las líneas
+         *     compradas; `total = subtotal − discountTotal + deliveryFee`. Una promoción por línea (la de mayor ahorro), jamás se apilan.
          *     **`total` es `null`** si no es verificable: alguna línea no comprable, entrega a domicilio sin tarifa verificable
          *     o dirección incompleta. `canProceed` es `true` solo si `blockers` está vacío. `notices` no bloquean.
          *     **Entrega** (ADR-0036): la plataforma ofrece SOLO pedidos a domicilio e inmediatos: `fulfillment.type` es siempre `DELIVERY` (enviar `PICKUP` => 400; no hay recogida en sucursal) y no existe
@@ -1080,7 +1079,7 @@ export interface paths {
         put?: never;
         /**
          * Crea un pedido (invitado o autenticado) con recotización del servidor e idempotencia
-         * @description F20 (spec 021, ADR-0026). Crea UN pedido en estado `pending` con snapshots inmutables (productos, extras, descuentos,
+         * @description F20 (spec 021, ADR-0026). Crea UN pedido en estado `pending` con snapshots inmutables (productos, descuentos,
          *     promociones, dirección). NO cobra ni registra efectivo recibido (eso es `registerAdminOrderCashPayment`, F24), NO solicita reparto ni envía notificaciones (F28/F29/F31). SÍ crea, en la MISMA transacción,
          *     el pago `CASH` en `PENDING` por el total del pedido (+ evento `created`); un reintento idempotente NO lo duplica. Solo se admite efectivo (`paymentMethodPreference` ausente o `cash`).
          *     `pending` = «recibido, a la espera de que el restaurante lo procese»; NO significa pagado ni aceptado.
@@ -1186,7 +1185,7 @@ export interface paths {
         };
         /**
          * Recibo NO FISCAL de un pedido propio (datos para la vista imprimible)
-         * @description F23 (spec 024, ADR-0029). Entrega los DATOS del recibo, construidos SOLO desde los snapshots del pedido (líneas, extras, promociones, dirección, importes);
+         * @description F23 (spec 024, ADR-0029). Entrega los DATOS del recibo, construidos SOLO desde los snapshots del pedido (líneas, promociones, dirección, importes);
          *     nunca recalcula desde el catálogo ni guarda un documento (no existe tabla de recibos). La vista imprimible (HTML + CSS `@media print`) es de la web; la API no
          *     genera PDF. NO es una factura ni un documento tributario: `fiscalStatus` es siempre `NOT_FISCAL` (sin FEL, SAT ni NIT; P78).
          *     **Autorización**: IDÉNTICA a `getOrder` (JWT del cliente dueño o cabecera `X-Order-Token`; el token NUNCA va en la URL). Inexistente, ajeno, token ausente/inválido/vencido/
@@ -1216,18 +1215,16 @@ export interface paths {
         put?: never;
         /**
          * Vista previa de «Volver a pedir» contra el catálogo vigente (no crea nada)
-         * @description F23 (spec 024, ADR-0029). Valida las líneas de un pedido anterior contra el catálogo, los extras y los precios VIGENTES de la sucursal elegida y devuelve, por línea,
+         * @description F23 (spec 024, ADR-0029). Valida las líneas de un pedido anterior contra el catálogo y los precios VIGENTES de la sucursal elegida y devuelve, por línea,
          *     un diagnóstico y una línea candidata en la forma del contrato de carrito de F18/F19 (`CartQuoteLineInput`). Es una operación de SOLO LECTURA aunque use POST (lleva
          *     cuerpo): NO crea pedidos, NO escribe en la BD, NO guarda borradores, NO exige `Idempotency-Key`, NO copia precios, promociones, cupón, tarifa de entrega, modalidad,
          *     dirección ni método de pago del pedido original, y NO es una cotización: la cotización definitiva sigue siendo `POST /v1/checkout/quote` (F19) y el pedido `POST /v1/orders` (F20).
          *     Los precios devueltos (`current`, `display`, `estimatedSubtotal`) son los efectivos de la sucursal ahora, solo para mostrar; el cliente NO los reenvía como verdad.
          *     **Autorización**: IDÉNTICA a `getOrder` (JWT del cliente dueño o `X-Order-Token` de invitado). El invitado puede usarlo porque la respuesta no expone más del pedido que ya puede
-         *     ver (líneas y extras) ni nada del catálogo que no sea público. Inexistente, ajeno o token inválido => el MISMO 404 sin `code`.
+         *     ver (líneas) ni nada del catálogo que no sea público. Inexistente, ajeno o token inválido => el MISMO 404 sin `code`.
          *     **Sucursal**: `branchId` opcional; por defecto la del pedido original (`branch.sameBranch`). Una sucursal inexistente => 404 `BRANCH_NOT_FOUND`; inactiva o cerrada NO es un error: se informa
          *     en `branch` y (inactiva) todas las líneas salen `UNAVAILABLE` con `BRANCH_UNAVAILABLE`.
-         *     **Algoritmo agrupado** (sin una petición por producto): lectura del pedido en UNA sentencia; disponibilidad de la sucursal, estado y precio de TODOS los productos, ofertas de modificadores de
-         *     TODOS los productos y datos de presentación en lotes. Las opciones se resuelven por `modifierId` (el snapshot no guarda el grupo). Una opción retirada o inactiva se OMITE y se informa; si el producto
-         *     exige selección nueva o cambió una regla de grupo la línea queda `NEEDS_CONFIGURATION` y NUNCA se sustituye automáticamente: el cliente la configura de nuevo.
+         *     **Algoritmo agrupado** (sin una petición por producto): lectura del pedido en UNA sentencia; disponibilidad de la sucursal, estado y precio de TODOS los productos y datos de presentación en lotes.
          *     `Cache-Control: private, no-store`, `Vary: Authorization, X-Order-Token`.
          */
         post: operations["previewOrderReorder"];
@@ -1270,7 +1267,7 @@ export interface paths {
         };
         /**
          * Pedidos del backoffice (paginado por cursor, ligero)
-         * @description F22 (spec 023, ADR-0028). Exige `orders.read` y `aal2`. LISTADO ligero (sin líneas, modificadores, promociones, dirección ni historial: eso es `getAdminOrder`). Alcance por sucursal EN SQL
+         * @description F22 (spec 023, ADR-0028). Exige `orders.read` y `aal2`. LISTADO ligero (sin líneas, promociones, dirección ni historial: eso es `getAdminOrder`). Alcance por sucursal EN SQL
          *     (`branch_id = ANY(sucursales con orders.read)`; con alcance global, todas): nunca se filtra en la web. `branchId` fuera de alcance o inexistente => 404 `BRANCH_NOT_FOUND`.
          *     Filtros: `status` (lista separada por comas), `q` (2..40: número `1042`/`MON-001042` => igualdad por número; otro texto => nombre del cliente, contiene, sin distinguir
          *     mayúsculas; NO busca por teléfono ni correo: P70), `from`/`to` (instantes de `placedAt`; por defecto `from = ahora − 7 días`; rango máximo 92 días, si no 400). Orden FIJO `placedAt` descendente, `id`
@@ -1323,7 +1320,7 @@ export interface paths {
         };
         /**
          * Detalle completo de un pedido para el personal (líneas, dirección, totales e historial)
-         * @description F22 (spec 023, ADR-0028). Exige `orders.read` y `aal2`. Snapshots inmutables de F20 (líneas con modificadores, promociones, dirección, totales) + `contact` (nombre y TELÉFONO completos: el
+         * @description F22 (spec 023, ADR-0028). Exige `orders.read` y `aal2`. Snapshots inmutables de F20 (líneas, promociones, dirección, totales) + `contact` (nombre y TELÉFONO completos: el
          *     personal los necesita para atender; el correo NO se expone, P70) + `payment` (`AdminOrderPaymentSummary`: efectivo `PENDING|PAID`, deuda, `possibleRefundReview` y si ESTE personal puede registrar el cobro; el detalle completo con la recepción es `getAdminOrderPayment`; NO se inventan
          *     estados de pago) + `history` (hasta 50 eventos MÁS RECIENTES en orden cronológico `changed_at, id`, con el nombre mínimo de quien actuó; `historyTruncated`) + `availableActions` (lo que ESTE
          *     personal puede hacer AHORA, calculado en el servidor con la matriz de transiciones, la modalidad y sus permisos por sucursal; la web no duplica la regla). Pedido inexistente o de una sucursal
@@ -1796,7 +1793,7 @@ export interface paths {
          *     inexistente o no visible => lista vacía (200). `q` busca (contiene, sin distinguir mayúsculas ni acentos) SOLO en nombre
          *     y descripción (el SKU no es buscable públicamente); los comodines `%`, `_` y `\` se tratan como texto literal; máx. 80 caracteres. Orden estable `name`, `id`.
          *     Cada elemento trae precio base (`basePrice`, cadena decimal) y las imágenes referenciadas; NO trae SKU ni datos
-         *     administrativos. El precio por sucursal y la disponibilidad (F13), los modificadores (F12) y las promociones (F15) NO forman
+         *     administrativos. El precio por sucursal y la disponibilidad (F13) y las promociones (F15) NO forman
          *     parte de este contrato todavía. Caché compartida corta (`Cache-Control: public`); sin `ETag`. Límite de tasa propio (60/min por IP). `page` <= 200.
          */
         get: operations["listStoreProducts"];
@@ -1818,11 +1815,11 @@ export interface paths {
         /**
          * Ficha pública de un producto visible (con oferta de sucursal opcional)
          * @description F11 + F12, ampliada en F17 de forma ADITIVA. Sin autenticación. Devuelve la ficha con imágenes ordenadas (F14), la cadena de ancestros visibles de su categoría (raíz -> padre) para el
-         *     breadcrumb y los grupos de modificadores ofrecibles (F12). 404 `PRODUCT_NOT_FOUND` si el slug no existe, el producto está inactivo o su categoría no es visible (no se distingue el motivo). Sin SKU.
+         *     breadcrumb. 404 `PRODUCT_NOT_FOUND` si el slug no existe, el producto está inactivo o su categoría no es visible (no se distingue el motivo). Sin SKU.
          *
          *     `branchId` (OPCIONAL, nuevo en F17; inexistente o inactiva => 404 `BRANCH_NOT_FOUND`): añade `offer` (precio EFECTIVO y disponibilidad de ESA sucursal, F13) y `promotions` (las promociones
          *     públicas indicativas vigentes que aplican al producto, F15; nunca cupones ni códigos; máx. 3, la de mayor ahorro primero) más `generatedAt` y `nextChangeAt`. SIN `branchId` esos cuatro campos
-         *     se omiten y la respuesta es la de F11/F12. La ficha NO calcula totales, no aplica descuentos ni valida la selección de extras (F19) y no es el carrito (F18): los precios son INFORMATIVOS
+         *     se omiten y la respuesta es la de F11. La ficha NO calcula totales ni aplica descuentos (F19) y no es el carrito (F18): los precios son INFORMATIVOS
          *     y el servidor recalcula al cotizar. Nunca incluye favoritos ni datos del cliente (los pide la web aparte con `listMyFavorites`).
          *
          *     Caché: SIN `branchId` se conserva `public, max-age=60, stale-while-revalidate=300` (sin `ETag`); CON `branchId` rige la política acotada de `getStoreBootstrap` (`public, max-age=min(N,5),
@@ -1899,7 +1896,7 @@ export interface paths {
          *     pedidos, promociones ni banners.
          *     Si procede, en UNA transacción: se bloquea la fila del producto (`FOR NO KEY UPDATE`, igual que `updateAdminProduct`), se recuenta y se eliminan (1) sus filas de `branch_products` (precio y
          *     disponibilidad por sucursal: configuración propia del producto, FK `RESTRICT` que la API borra antes), (2) el producto, con cascada de BD sobre `product_media` (se desvinculan las imágenes),
-         *     `product_modifier_groups` (vínculos; los grupos y opciones NO se borran) y `customer_favorites` (desaparece de los favoritos de los clientes; sin aviso). Se audita `product.deleted`
+         *     `customer_favorites` (desaparece de los favoritos de los clientes; sin aviso). Se audita `product.deleted`
          *     (old: `id`, `slug`, `sku`, `name`, `categoryId`, `active`, `basePrice`, `branchOffers` = filas de sucursal retiradas). Los assets de imagen que quedan sin ningún otro producto o banner se
          *     liberan best-effort DESPUÉS de confirmar (biblioteca y objeto de R2); si falla o siguen en uso, el producto ya está borrado y el asset queda libre en la biblioteca de medios (F14).
          *     Las FK `ON DELETE RESTRICT` (`order_items.product_id`, `promotion_products.product_id`, `banners.cta_product_id`, `branch_products.product_id`) son la red de seguridad ante carreras
@@ -1924,188 +1921,6 @@ export interface paths {
          *     (old/new solo de lo cambiado) y, si cambia `active`, `product.activated` o `product.deactivated`. Respuesta `no-store`.
          */
         patch: operations["updateAdminProduct"];
-        trace?: never;
-    };
-    "/v1/admin/modifier-groups": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Grupos de modificadores (paginado, activos e inactivos)
-         * @description F12. Exige JWT -> personal activo con `catalog.read` (cualquier alcance: el catálogo es global) -> `aal2`. Filtros: `q` (nombre del grupo;
-         *     contiene, sin distinguir mayúsculas ni acentos; `%`, `_` y `\` literales; máx. 80) y `active` (sin valor = todos). Orden fijo `name`, `id`. Paginado
-         *     (`pageSize` <= 100, por defecto 20): el editor de productos pide `active=true&pageSize=100`. Cada elemento es un RESUMEN (sin opciones) con
-         *     `optionCount`, `activeOptionCount` y `productCount` calculados en una sola consulta agregada (sin N+1); el detalle con opciones es
-         *     `getAdminModifierGroup`. `required` es derivado (`minSelect >= 1`), no se almacena. Respuesta `Cache-Control: no-store`.
-         */
-        get: operations["listAdminModifierGroups"];
-        put?: never;
-        /**
-         * Crea un grupo de modificadores (opcionalmente con sus opciones)
-         * @description F12. Exige `catalog.create` con alcance GLOBAL y `aal2`. `name` se normaliza (NFC, recorte, colapso de espacios; 1-80) y es único sin distinguir
-         *     mayúsculas => 409 `MODIFIER_GROUP_NAME_TAKEN`. `minSelect` (por defecto 0) y `maxSelect` (por defecto 1) deben ser enteros con
-         *     0 <= minSelect <= maxSelect, 1 <= maxSelect <= 20; el DTO solo valida el TIPO entero (400) y el rango/relación responde 422
-         *     `MODIFIER_LIMITS_INVALID`. `options` opcional (máx. 30; más => 422 `MODIFIER_LIMIT_REACHED`; el orden del arreglo define `sortOrder`; nombres
-         *     únicos dentro del grupo => 409 `MODIFIER_NAME_TAKEN`): permite crear un grupo obligatorio ya con opciones. Si el grupo se crea
-         *     activo (por defecto) y `minSelect` > nº de opciones activas => 422 `MODIFIER_LIMITS_INVALID` (inalcanzable); un grupo inactivo no tiene esa restricción. Se audita
-         *     `modifier_group.created` (y `modifier.created` por cada opción) en la misma transacción. Respuesta `no-store`.
-         */
-        post: operations["createAdminModifierGroup"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/admin/modifier-groups/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Detalle de un grupo con todas sus opciones
-         * @description F12. Exige `catalog.read` y `aal2`. Incluye opciones activas e inactivas ordenadas por `sortOrder`, `optionCount`, `activeOptionCount` y
-         *     `productCount`. Respuesta `Cache-Control: no-store`.
-         */
-        get: operations["getAdminModifierGroup"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        /**
-         * Edita un grupo (nombre, límites, activar/desactivar)
-         * @description F12. Exige `catalog.update` con alcance GLOBAL y `aal2`. Parcial: `name`, `minSelect`, `maxSelect`, `active`; al menos un campo (si no, 400);
-         *     cualquier otro => 400. Bajo bloqueo de la fila del grupo (`FOR NO KEY UPDATE`). Invariante: un grupo ACTIVO debe tener al menos `minSelect` opciones activas.
-         *     Se valida con los valores resultantes: `minSelect > maxSelect`, `maxSelect` fuera de 1-20, `minSelect` < 0 o un grupo activo con `minSelect` mayor que sus
-         *     opciones activas (incluida la REACTIVACIÓN) => 422 `MODIFIER_LIMITS_INVALID`. Nombre repetido => 409 `MODIFIER_GROUP_NAME_TAKEN`. Desactivar un
-         *     grupo es siempre posible y lo oculta de la tienda; no se borra ni se desasocia de los productos. Sin borrado físico (los pedidos de F20 guardan snapshots).
-         *     Si ningún valor cambia => 200 sin escribir ni auditar. Se audita `modifier_group.updated` (old/new solo de lo cambiado) y `modifier_group.activated|deactivated`. Respuesta `no-store`.
-         */
-        patch: operations["updateAdminModifierGroup"];
-        trace?: never;
-    };
-    "/v1/admin/modifier-groups/{id}/modifiers": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Crea una opción en un grupo
-         * @description F12. Exige `catalog.create` con alcance GLOBAL y `aal2`. Bajo bloqueo de la fila del grupo. `name` normalizado (1-80), único dentro del grupo sin
-         *     distinguir mayúsculas => 409 `MODIFIER_NAME_TAKEN`. `extraPrice` cadena decimal `"0.00"`-`"9999.99"` (0.00 permitido; nunca `number`); fuera de
-         *     forma/rango => 400. Máx. 30 opciones por grupo (activas e inactivas) => 422 `MODIFIER_LIMIT_REACHED`. `active` por defecto `true`. Se agrega al final (`sortOrder` = max + 1).
-         *     Cada opción se elige 0 o 1 vez (sin cantidad por opción). Se audita `modifier.created`. Respuesta `no-store`.
-         */
-        post: operations["createAdminModifier"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/admin/modifier-groups/{id}/modifiers/reorder": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Reordena las opciones de un grupo
-         * @description F12. Exige `catalog.update` con alcance GLOBAL y `aal2`. `orderedIds` debe contener EXACTAMENTE todas las opciones del grupo (activas e inactivas), sin
-         *     duplicados ni ajenas; si no => 422 `MODIFIER_REORDER_MISMATCH` sin escribir. Asigna `sortOrder` 0..n-1 bajo bloqueo de la fila del grupo. Idempotente: repetir el
-         *     mismo orden responde 200 sin escribir ni auditar; un cambio real audita `modifier.reordered`. Responde 200 con la lista ya ordenada. Respuesta `no-store`.
-         */
-        put: operations["reorderAdminModifiers"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/admin/modifiers/{id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        /**
-         * Edita una opción (nombre, precio extra, activar/desactivar)
-         * @description F12. Exige `catalog.update` con alcance GLOBAL y `aal2`. Parcial: `name`, `extraPrice`, `active`; al menos un campo (si no, 400); cualquier otro => 400.
-         *     Bajo bloqueo de la fila de su grupo. Nombre repetido en el grupo => 409 `MODIFIER_NAME_TAKEN`. Desactivar una opción que dejaría un grupo ACTIVO con menos
-         *     opciones activas que `minSelect` => 422 `MODIFIER_GROUP_UNSATISFIABLE` (el administrador baja `minSelect` o desactiva el grupo primero). Sin borrado físico: los pedidos
-         *     de F20 conservan snapshot de nombre y precio. Cambiar `extraPrice` NO afecta pedidos ya creados. Sin cambios => 200 sin escribir ni auditar. Se audita `modifier.updated` y
-         *     `modifier.activated|deactivated`. Respuesta `no-store`.
-         */
-        patch: operations["updateAdminModifier"];
-        trace?: never;
-    };
-    "/v1/admin/products/{id}/modifiers": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Grupos de modificadores asociados a un producto (con opciones)
-         * @description F12. Exige `catalog.read` y `aal2`. Devuelve, en el orden de asociación, los grupos del producto (activos e inactivos) con todas sus opciones
-         *     (activas e inactivas), para el editor. Es la vista ADMINISTRATIVA: no representa lo que ve el público (ver `getStoreProduct`). Dos consultas como máximo
-         *     (sin N+1). 404 `PRODUCT_NOT_FOUND` si el producto no existe (un producto inactivo SÍ se consulta). Respuesta `no-store`.
-         */
-        get: operations["getAdminProductModifiers"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/v1/admin/products/{id}/modifier-groups": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Reemplaza la lista de grupos asociados a un producto
-         * @description F12. Exige `catalog.update` con alcance GLOBAL y `aal2`. `groupIds` es la lista COMPLETA y ORDENADA de grupos del producto (`[]` los quita todos); el orden
-         *     define `sortOrder`. Sin duplicados y como máximo 10 (11-50 => 422 `MODIFIER_LIMIT_REACHED`; más de 50 elementos => 400). Bajo bloqueo de la fila del producto
-         *     (`FOR NO KEY UPDATE`), en una transacción: se insertan los grupos nuevos, se actualiza el orden y se ELIMINAN las asociaciones que ya no figuran (única operación de
-         *     borrado de F12: solo la fila de asociación, nunca grupos ni opciones). Cada grupo NUEVO debe existir y estar ACTIVO; un duplicado, uno inexistente o uno
-         *     inactivo recién añadido => 422 `MODIFIER_GROUP_INVALID` (un grupo ya asociado que luego se desactivó puede permanecer en la lista). Un producto cuyo
-         *     grupo no se ofrece (inactivo o sin opciones suficientes) sigue visible en la tienda sin ese grupo. Si la lista y el orden no cambian => 200 sin escribir ni
-         *     auditar; un cambio real audita `product.modifier_groups_replaced` (ids antes/después). Responde 200 con el resultado (misma forma que `getAdminProductModifiers`).
-         *     Respuesta `no-store`.
-         */
-        put: operations["replaceAdminProductModifierGroups"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
         trace?: never;
     };
     "/v1/store/bootstrap": {
@@ -2162,7 +1977,7 @@ export interface paths {
          *     es `null` (desconocido). `available=true` deja solo los disponibles en la sucursal (exige `branchId`; sin él => 400); sin valor se devuelven todos y los agotados salen con `available=false`
          *     (la web los muestra deshabilitados: P25). `categorySlug` restringe a una categoría visible y sus descendientes visibles (inexistente o no visible => lista vacía). Sin resultados es válido (200,
          *     `items=[]`, `total=0`). Orden ESTABLE y determinista: 1) nombre empieza por `q`, 2) nombre contiene `q`, 3) solo coincide en descripción o categoría; dentro de cada grupo `name`, `id`. Tope
-         *     de páginas 20 y `pageSize` <= 50 (como máximo 1.000 resultados alcanzables). Tarjeta mínima: sin modificadores ni relaciones completas (eso es `getStoreProduct`). No hay `locale`: los nombres no tienen
+         *     de páginas 20 y `pageSize` <= 50 (como máximo 1.000 resultados alcanzables). Tarjeta mínima: sin relaciones completas (eso es `getStoreProduct`). No hay `locale`: los nombres no tienen
          *     traducción en v1 (P26). Caché compartida acotada igual que `getStoreBootstrap` (`N` en 1..15; `nextChangeAt` solo por promociones vigentes de los resultados; `null` si no hay), `no-store` en errores;
          *     sin `ETag`/`stale-while-revalidate`. Límite de tasa propio y más bajo que el de lectura general: 30/min por IP en esta ruta.
          */
@@ -2187,7 +2002,7 @@ export interface paths {
          * @description F13 (overlay) ampliado en F17 de forma ADITIVA. Sin autenticación. Devuelve las TARJETAS de los productos públicamente visibles (F11: activo Y categoría efectivamente visible de F10), en el
          *     orden del menú (categorías en el orden del árbol, luego `name`, `id`; `sort`/`order` lo cambian). Cada tarjeta conserva los 4 campos de F13 (`productId`, `slug`, `price`, `available`) y añade
          *     `name`, `summary` (descripción corta: texto plano <= 160 caracteres, recortado sin partir palabras), `image` (la imagen principal, F14, o `null`), `category` (referencia mínima) y `promo` (la
-         *     promoción pública indicativa vigente de F15 con mayor ahorro, o `null`; nunca un cupón ni un código). SIN modificadores, sin galería, sin SKU, sin descripción completa ni relaciones: eso es
+         *     promoción pública indicativa vigente de F15 con mayor ahorro, o `null`; nunca un cupón ni un código). Sin galería, sin SKU, sin descripción completa ni relaciones: eso es
          *     `getStoreProduct`. `price` es el EFECTIVO de la sucursal (`price_override` o base) y NO expone el precio base ni si hay override (nunca el precio de otra sucursal). Sin stock numérico:
          *     `available=false` = «agotado/no disponible». Es INFORMATIVO: la validación DEFINITIVA al cotizar/crear el pedido (F19/F20) se hace en el servidor.
          *
@@ -3302,7 +3117,7 @@ export interface components {
             details?: string[];
             /**
              * @description Código de negocio estable y legible por máquina (opcional; p. ej. `HOURS_VERSION_CONFLICT`, `CLOSURE_OVERLAP`,
-             *     `SCHEDULE_INVALID`, `BRANCH_SCHEDULE_BUSY`, `CLOSURE_LIMIT_REACHED`; F09: `DELIVERY_ZONE_DUPLICATE`, `DELIVERY_ZONE_VERSION_CONFLICT`, `MUNICIPALITY_NOT_FOUND`, `DEPARTMENT_NOT_FOUND`, `BRANCH_NOT_AVAILABLE`; F10: `CATEGORY_SLUG_TAKEN`, `CATEGORY_CYCLE`, `CATEGORY_DEPTH_EXCEEDED`, `CATEGORY_PARENT_INVALID`, `CATEGORY_REORDER_MISMATCH`, `CATEGORY_LIMIT_REACHED`, `CATEGORY_IN_USE` (409; ADR-0034, `usage` con conteos); F11: `PRODUCT_NOT_FOUND`, `PRODUCT_SLUG_TAKEN`, `PRODUCT_SKU_TAKEN`, `PRODUCT_CATEGORY_INVALID`, `PRODUCT_MEDIA_INVALID`, `PRODUCT_IN_USE` (409; ADR-0035, `usage` con conteos); F12: `MODIFIER_GROUP_NOT_FOUND`, `MODIFIER_NOT_FOUND`, `MODIFIER_GROUP_NAME_TAKEN`, `MODIFIER_NAME_TAKEN`, `MODIFIER_LIMITS_INVALID`, `MODIFIER_GROUP_UNSATISFIABLE`, `MODIFIER_LIMIT_REACHED`, `MODIFIER_REORDER_MISMATCH`, `MODIFIER_GROUP_INVALID`; F13: `BRANCH_NOT_FOUND`, `BRANCH_PRICE_INVALID`, `PRODUCT_NOT_AVAILABLE` (solo servicio, F19), `BRANCH_NOT_AVAILABLE`; 503 reintentable: `CATEGORIES_BUSY`, `PRODUCTS_BUSY`, `MODIFIERS_BUSY`, `BRANCH_PRODUCTS_BUSY`; F14: `MEDIA_NOT_FOUND`, `MEDIA_TYPE_NOT_ALLOWED`, `MEDIA_TOO_LARGE`, `MEDIA_PENDING_LIMIT_REACHED`, `MEDIA_UPLOAD_EXPIRED` (410), `MEDIA_OBJECT_MISSING`, `MEDIA_CONTENT_MISMATCH`, `MEDIA_IN_USE`, `MEDIA_ALREADY_ATTACHED`, `MEDIA_ASSET_NOT_READY`, `MEDIA_REORDER_MISMATCH`, `PRODUCT_MEDIA_NOT_FOUND`, `MEDIA_STORAGE_UNAVAILABLE` (503), `MEDIA_BUSY` (503 reintentable); F15: `PROMOTION_NOT_FOUND`, `PROMOTION_CODE_TAKEN`, `PROMOTION_VERSION_CONFLICT`, `PROMOTION_VALUE_INVALID`, `PROMOTION_PERIOD_INVALID`, `PROMOTION_SCHEDULE_INVALID`, `PROMOTION_SCOPE_INVALID`, `PROMOTION_SCOPE_FORBIDDEN` (403), `PROMOTIONS_BUSY` (503 reintentable); F16 (simplificado, ADR-0033): `BANNER_NOT_FOUND` (404), `BANNER_VERSION_CONFLICT` (409), `BANNER_LIMIT_REACHED` (409; ya hay 5 banners), `BANNER_IMAGE_INVALID` (422), `BANNER_ALT_INVALID` (422), `BANNERS_BUSY` (503 reintentable); retirados: `BANNER_CODE_TAKEN`, `BANNER_TRANSLATION_INVALID`, `BANNER_CTA_INVALID`, `BANNER_PERIOD_INVALID`, `BANNER_SCOPE_INVALID`, `BANNER_PROMOTION_INVALID`, `BANNER_REORDER_MISMATCH`, `BANNER_SCOPE_FORBIDDEN`; F19: `QUOTE_LIMITS_EXCEEDED` (400), `CHECKOUT_BUSY` (503 reintentable); F20: `IDEMPOTENCY_KEY_INVALID` (400), `QUOTE_CHANGED` (409), `QUOTE_EXPIRED` (409), `IDEMPOTENCY_KEY_REUSED` (409), `IDEMPOTENCY_IN_PROGRESS` (409), `QUOTE_INVALID` (422), `CHECKOUT_BLOCKED` (422), `DELIVERY_PROVIDER_NOT_SELECTABLE` (422), `CONTACT_INCOMPLETE` (422), `PENDING_ORDERS_LIMIT` (429), `ORDERS_BUSY` (503 reintentable), `ORDERS_UNAVAILABLE` (503); 404 de dirección ajena sin código; ADR-0036 (solo a domicilio e inmediato): SIN códigos nuevos; `fulfillment.type=PICKUP` en cotización/creación, el parámetro retirado `fulfillmentType` del listado admin y un `deliveryAddress` ausente o prohibido son 400 de validación genérica; F22: `ORDER_NOT_FOUND` (404), `ORDER_REASON_REQUIRED` (400), `ORDER_CURSOR_INVALID` (400), `ORDER_ACTION_FORBIDDEN` (403), `ORDER_STATE_CONFLICT` (409), `ORDER_TRANSITION_INVALID` (422; `violations[].code`: `ORDER_TERMINAL`, `ORDER_FULFILLMENT_MISMATCH`, `ORDER_SOURCE_INVALID`, `ORDER_DISPATCH_NOT_AVAILABLE`, `ORDER_PROVIDER_BLOCKED_EXTERNAL`, `ORDER_CANCEL_NOT_ALLOWED`); 503 reintentable: `ORDERS_BUSY`; F24 (pagos en efectivo; `PAYMENT_METHOD_UNAVAILABLE` de F20 queda RETIRADO: ahora cualquier método distinto de `cash` es 400): `PAYMENT_AMOUNT_INVALID` (400), `PAYMENT_CONFIRMATION_REQUIRED` (400), `PAYMENT_ACTION_FORBIDDEN` (403), `PAYMENT_ALREADY_REGISTERED` (409), `ORDER_NOT_PAYABLE` (409), `CASH_AMOUNT_INSUFFICIENT` (422), `CASH_TENDERED_TOO_LARGE` (422), `PAYMENT_NOT_COLLECTABLE` (422; `violations[].code`: `PROVIDER_BLOCKED_EXTERNAL`, `LEGACY_PAYMENT_METHOD`, `AMOUNT_ZERO`); reutiliza `ORDER_NOT_FOUND`, `IDEMPOTENCY_KEY_INVALID`, `IDEMPOTENCY_KEY_REUSED`, `ORDERS_BUSY`); F27 (motoristas propios): `RIDER_NOT_FOUND` (404), `RIDER_ACTION_FORBIDDEN` (403), `RIDER_PHONE_TAKEN` (409), `RIDER_VERSION_CONFLICT` (409; `current` = versión vigente), `RIDER_HAS_ACTIVE_DELIVERY` (409), `RIDER_INACTIVE` (409), `BRANCH_NOT_AVAILABLE` (422, reutilizado), `RIDERS_BUSY` (503 reintentable); F28 (entregas propias): `DELIVERY_NOT_FOUND` (404), `DELIVERY_ACTION_FORBIDDEN` (403), `DELIVERY_CURSOR_INVALID` (400), `DELIVERY_REASON_REQUIRED` (400), `DELIVERY_STATE_CONFLICT` (409; `current` = `{status, version}` de la entrega), `ORDER_HAS_ACTIVE_DELIVERY` (409; `current` del pedido; al cancelar un pedido con entrega abierta), `DELIVERY_ORDER_NOT_ELIGIBLE` (422; `violations[].code`: `ORDER_STATUS_NOT_DISPATCHABLE`, `ORDER_NOT_DELIVERY`, `ORDER_PROVIDER_NOT_OWN`), `RIDER_NOT_ELIGIBLE` (422; `violations[].code`: `INACTIVE`, `WRONG_BRANCH`, `UNAVAILABLE`, `BUSY`, `OWN_DELIVERY_DISABLED`), `DELIVERIES_BUSY` (503 reintentable); reutiliza `ORDER_NOT_FOUND`, `ORDER_STATE_CONFLICT`, `ORDER_TRANSITION_INVALID`, `RIDER_NOT_FOUND`, `BRANCH_NOT_FOUND`. Los clientes deben ramificar por `code`, nunca por `message`.
+             *     `SCHEDULE_INVALID`, `BRANCH_SCHEDULE_BUSY`, `CLOSURE_LIMIT_REACHED`; F09: `DELIVERY_ZONE_DUPLICATE`, `DELIVERY_ZONE_VERSION_CONFLICT`, `MUNICIPALITY_NOT_FOUND`, `DEPARTMENT_NOT_FOUND`, `BRANCH_NOT_AVAILABLE`; F10: `CATEGORY_SLUG_TAKEN`, `CATEGORY_CYCLE`, `CATEGORY_DEPTH_EXCEEDED`, `CATEGORY_PARENT_INVALID`, `CATEGORY_REORDER_MISMATCH`, `CATEGORY_LIMIT_REACHED`, `CATEGORY_IN_USE` (409; ADR-0034, `usage` con conteos); F11: `PRODUCT_NOT_FOUND`, `PRODUCT_SLUG_TAKEN`, `PRODUCT_SKU_TAKEN`, `PRODUCT_CATEGORY_INVALID`, `PRODUCT_MEDIA_INVALID`, `PRODUCT_IN_USE` (409; ADR-0035, `usage` con conteos); F13: `BRANCH_NOT_FOUND`, `BRANCH_PRICE_INVALID`, `PRODUCT_NOT_AVAILABLE` (solo servicio, F19), `BRANCH_NOT_AVAILABLE`; 503 reintentable: `CATEGORIES_BUSY`, `PRODUCTS_BUSY`, `BRANCH_PRODUCTS_BUSY`; F14: `MEDIA_NOT_FOUND`, `MEDIA_TYPE_NOT_ALLOWED`, `MEDIA_TOO_LARGE`, `MEDIA_PENDING_LIMIT_REACHED`, `MEDIA_UPLOAD_EXPIRED` (410), `MEDIA_OBJECT_MISSING`, `MEDIA_CONTENT_MISMATCH`, `MEDIA_IN_USE`, `MEDIA_ALREADY_ATTACHED`, `MEDIA_ASSET_NOT_READY`, `MEDIA_REORDER_MISMATCH`, `PRODUCT_MEDIA_NOT_FOUND`, `MEDIA_STORAGE_UNAVAILABLE` (503), `MEDIA_BUSY` (503 reintentable); F15: `PROMOTION_NOT_FOUND`, `PROMOTION_CODE_TAKEN`, `PROMOTION_VERSION_CONFLICT`, `PROMOTION_VALUE_INVALID`, `PROMOTION_PERIOD_INVALID`, `PROMOTION_SCHEDULE_INVALID`, `PROMOTION_SCOPE_INVALID`, `PROMOTION_SCOPE_FORBIDDEN` (403), `PROMOTIONS_BUSY` (503 reintentable); F16 (simplificado, ADR-0033): `BANNER_NOT_FOUND` (404), `BANNER_VERSION_CONFLICT` (409), `BANNER_LIMIT_REACHED` (409; ya hay 5 banners), `BANNER_IMAGE_INVALID` (422), `BANNER_ALT_INVALID` (422), `BANNERS_BUSY` (503 reintentable); retirados: `BANNER_CODE_TAKEN`, `BANNER_TRANSLATION_INVALID`, `BANNER_CTA_INVALID`, `BANNER_PERIOD_INVALID`, `BANNER_SCOPE_INVALID`, `BANNER_PROMOTION_INVALID`, `BANNER_REORDER_MISMATCH`, `BANNER_SCOPE_FORBIDDEN`; F19: `QUOTE_LIMITS_EXCEEDED` (400), `CHECKOUT_BUSY` (503 reintentable); F20: `IDEMPOTENCY_KEY_INVALID` (400), `QUOTE_CHANGED` (409), `QUOTE_EXPIRED` (409), `IDEMPOTENCY_KEY_REUSED` (409), `IDEMPOTENCY_IN_PROGRESS` (409), `QUOTE_INVALID` (422), `CHECKOUT_BLOCKED` (422), `DELIVERY_PROVIDER_NOT_SELECTABLE` (422), `CONTACT_INCOMPLETE` (422), `PENDING_ORDERS_LIMIT` (429), `ORDERS_BUSY` (503 reintentable), `ORDERS_UNAVAILABLE` (503); 404 de dirección ajena sin código; ADR-0036 (solo a domicilio e inmediato): SIN códigos nuevos; `fulfillment.type=PICKUP` en cotización/creación, el parámetro retirado `fulfillmentType` del listado admin y un `deliveryAddress` ausente o prohibido son 400 de validación genérica; F22: `ORDER_NOT_FOUND` (404), `ORDER_REASON_REQUIRED` (400), `ORDER_CURSOR_INVALID` (400), `ORDER_ACTION_FORBIDDEN` (403), `ORDER_STATE_CONFLICT` (409), `ORDER_TRANSITION_INVALID` (422; `violations[].code`: `ORDER_TERMINAL`, `ORDER_FULFILLMENT_MISMATCH`, `ORDER_SOURCE_INVALID`, `ORDER_DISPATCH_NOT_AVAILABLE`, `ORDER_PROVIDER_BLOCKED_EXTERNAL`, `ORDER_CANCEL_NOT_ALLOWED`); 503 reintentable: `ORDERS_BUSY`; F24 (pagos en efectivo; `PAYMENT_METHOD_UNAVAILABLE` de F20 queda RETIRADO: ahora cualquier método distinto de `cash` es 400): `PAYMENT_AMOUNT_INVALID` (400), `PAYMENT_CONFIRMATION_REQUIRED` (400), `PAYMENT_ACTION_FORBIDDEN` (403), `PAYMENT_ALREADY_REGISTERED` (409), `ORDER_NOT_PAYABLE` (409), `CASH_AMOUNT_INSUFFICIENT` (422), `CASH_TENDERED_TOO_LARGE` (422), `PAYMENT_NOT_COLLECTABLE` (422; `violations[].code`: `PROVIDER_BLOCKED_EXTERNAL`, `LEGACY_PAYMENT_METHOD`, `AMOUNT_ZERO`); reutiliza `ORDER_NOT_FOUND`, `IDEMPOTENCY_KEY_INVALID`, `IDEMPOTENCY_KEY_REUSED`, `ORDERS_BUSY`); F27 (motoristas propios): `RIDER_NOT_FOUND` (404), `RIDER_ACTION_FORBIDDEN` (403), `RIDER_PHONE_TAKEN` (409), `RIDER_VERSION_CONFLICT` (409; `current` = versión vigente), `RIDER_HAS_ACTIVE_DELIVERY` (409), `RIDER_INACTIVE` (409), `BRANCH_NOT_AVAILABLE` (422, reutilizado), `RIDERS_BUSY` (503 reintentable); F28 (entregas propias): `DELIVERY_NOT_FOUND` (404), `DELIVERY_ACTION_FORBIDDEN` (403), `DELIVERY_CURSOR_INVALID` (400), `DELIVERY_REASON_REQUIRED` (400), `DELIVERY_STATE_CONFLICT` (409; `current` = `{status, version}` de la entrega), `ORDER_HAS_ACTIVE_DELIVERY` (409; `current` del pedido; al cancelar un pedido con entrega abierta), `DELIVERY_ORDER_NOT_ELIGIBLE` (422; `violations[].code`: `ORDER_STATUS_NOT_DISPATCHABLE`, `ORDER_NOT_DELIVERY`, `ORDER_PROVIDER_NOT_OWN`), `RIDER_NOT_ELIGIBLE` (422; `violations[].code`: `INACTIVE`, `WRONG_BRANCH`, `UNAVAILABLE`, `BUSY`, `OWN_DELIVERY_DISABLED`), `DELIVERIES_BUSY` (503 reintentable); reutiliza `ORDER_NOT_FOUND`, `ORDER_STATE_CONFLICT`, `ORDER_TRANSITION_INVALID`, `RIDER_NOT_FOUND`, `BRANCH_NOT_FOUND`. Los clientes deben ramificar por `code`, nunca por `message`.
              */
             code?: string;
             /** @description Violaciones estructuradas de reglas de negocio (422/409 de F08 y F09). */
@@ -4381,7 +4196,7 @@ export interface components {
             price: components["schemas"]["ProductPrice"];
             available: boolean;
         };
-        /** @description Ficha pública, igual que `PublicProduct` más los ancestros visibles de la categoría para el breadcrumb y los grupos de modificadores ofrecibles (F12). */
+        /** @description Ficha pública, igual que `PublicProduct` más los ancestros visibles de la categoría para el breadcrumb. */
         PublicProductDetail: components["schemas"]["PublicProduct"] & {
             /** @description F17. Solo con `branchId`: precio EFECTIVO y disponibilidad de esa sucursal (F13). Se omite sin `branchId`. */
             offer?: components["schemas"]["StoreProductOffer"];
@@ -4397,12 +4212,6 @@ export interface components {
              * @description F17. Solo con `branchId`: próximo cambio por tiempo de las promociones (14 días); `null` si no hay. Acota `s-maxage`.
              */
             nextChangeAt?: string | null;
-            /**
-             * @description F12. Solo grupos ACTIVOS asociados al producto que se pueden ofrecer (con al menos `max(minSelect, 1)` opciones activas), en el orden
-             *     de asociación, con SOLO sus opciones activas (orden de `sortOrder`). Vacío si no hay. Los precios extra son INFORMATIVOS: el servidor
-             *     recalcula y valida la selección al cotizar (F19) y nunca confía en el cliente. No existe en la lista pública (`PublicProduct`).
-             */
-            modifierGroups: components["schemas"]["PublicModifierGroup"][];
             /** @description Ancestros de `category`, de la raíz al padre (vacío si es raíz). */
             categoryAncestors: components["schemas"]["PublicProductCategoryRef"][];
         };
@@ -4503,52 +4312,17 @@ export interface components {
             media?: components["schemas"]["ProductMediaInput"][];
         };
         /**
-         * @description Importe extra decimal en GTQ como CADENA con 2 decimales (nunca `number`). `0.00` permitido; <= 9999.99.
-         * @example 5.00
-         */
-        ModifierExtraPrice: string;
-        PublicModifierOption: {
-            /** Format: uuid */
-            id: string;
-            name: string;
-            extraPrice: components["schemas"]["ModifierExtraPrice"];
-        };
-        /** @description Grupo ofrecible de una ficha (F12). Cada opción se elige 0 o 1 vez; se debe elegir entre `minSelect` y `maxSelect` opciones del grupo. */
-        PublicModifierGroup: {
-            /** Format: uuid */
-            id: string;
-            name: string;
-            minSelect: number;
-            maxSelect: number;
-            /** @description Derivado: `minSelect >= 1`. */
-            required: boolean;
-            options: components["schemas"]["PublicModifierOption"][];
-        };
-        /**
-         * @description F18 (spec 019, ADR-0024). Una opción de modificador elegida en una línea del carrito. SOLO ids: nunca nombres ni precios (el servidor los resuelve y recalcula).
-         *     `quantity` es la cantidad de ESA opción por unidad de la línea; en la v1 de F12 cada opción se elige 0 o 1 vez, por eso `maximum: 1` (el campo existe para no
-         *     romper el contrato si negocio admite «doble porción»; subirlo exigirá F12 + F19).
-         */
-        CartQuoteSelectionInput: {
-            /** Format: uuid */
-            groupId: string;
-            /** Format: uuid */
-            optionId: string;
-            quantity: number;
-        };
-        /**
          * @description F18 (spec 019). Línea de carrito en el formato de entrada de la cotización de checkout (F19). SIN precios, nombres, imágenes ni notas: la API recalcula todo.
-         *     Una configuración idéntica (producto + selecciones) aparece UNA sola vez con la cantidad sumada. `selections` ordenadas por `groupId` y luego `optionId`.
+         *     Un mismo producto aparece UNA sola vez con la cantidad sumada.
          */
         CartQuoteLineInput: {
             /** Format: uuid */
             productId: string;
             quantity: number;
-            selections: components["schemas"]["CartQuoteSelectionInput"][];
         };
         /**
          * @description F18 (spec 019, ADR-0024). Entrada reutilizable que `POST /v1/checkout/quote` (F19, `CheckoutQuoteRequest.cart`) compone sin cambios. Una sola sucursal por carrito.
-         *     Lo produce la función pura `toQuoteInput(cart)` de la web; las líneas van en orden determinista (`productId`, luego clave canónica de selecciones). F19 amplía el
+         *     Lo produce la función pura `toQuoteInput(cart)` de la web; las líneas van en orden determinista (`productId`). F19 amplía el
          *     cuerpo (modalidad, dirección, cupón) en `CheckoutQuoteRequest`, que lo COMPONE sin cambiar sus campos.
          */
         CartQuoteInput: {
@@ -4564,13 +4338,12 @@ export interface components {
         /**
          * @description Estado de una línea cotizada, alineado con los estados de F18 (`cart-rules.ts`). `OK` y `PRICE_CHANGED` son comprables;
          *     el resto bloquea. `NOT_FOUND`: el producto no existe; `INACTIVE`: existe pero no es ordenable (inactivo o categoría
-         *     oculta); `UNAVAILABLE`: agotado en la sucursal; `MODIFIER_INVALID`: selección de extras inválida (grupo, mínimo,
-         *     máximo, obligatorio); `OPTION_UNAVAILABLE`: una opción elegida ya no existe o está inactiva. `BRANCH_MISMATCH` es
-         *     solo del cliente. Precedencia: NOT_FOUND > INACTIVE > UNAVAILABLE > OPTION_UNAVAILABLE > MODIFIER_INVALID > PRICE_CHANGED > OK.
+         *     oculta); `UNAVAILABLE`: agotado en la sucursal. `BRANCH_MISMATCH` es
+         *     solo del cliente. Precedencia: NOT_FOUND > INACTIVE > UNAVAILABLE > PRICE_CHANGED > OK.
          *     Los clientes deben tolerar valores futuros.
          * @enum {string}
          */
-        CheckoutLineStatus: "OK" | "PRICE_CHANGED" | "UNAVAILABLE" | "INACTIVE" | "NOT_FOUND" | "MODIFIER_INVALID" | "OPTION_UNAVAILABLE";
+        CheckoutLineStatus: "OK" | "PRICE_CHANGED" | "UNAVAILABLE" | "INACTIVE" | "NOT_FOUND";
         /**
          * @description Modalidad (ADR-0036): SOLO `DELIVERY` (a domicilio e inmediato). `PICKUP` y la programación se RETIRARON: enviar `PICKUP` => 400 (cambio rompiente aceptado).
          *     Exactamente UNO de `customerAddressId` (dirección guardada, exige sesión de cliente y propiedad) o `municipalityId` (+ `zone` opcional; invitado o dirección nueva); ninguno o ambos => 400.
@@ -4588,7 +4361,7 @@ export interface components {
             zone?: string | null;
             deliveryProvider?: components["schemas"]["CourierProvider"];
         };
-        /** @description Precio unitario de producto (sin extras ni descuento) que el cliente VIO para la línea `index` de `cart.lines`. Pista no autoritativa. */
+        /** @description Precio unitario de producto (sin descuento) que el cliente VIO para la línea `index` de `cart.lines`. Pista no autoritativa. */
         CheckoutClientLineView: {
             index: number;
             unitPrice: components["schemas"]["CheckoutMoney"];
@@ -4603,7 +4376,7 @@ export interface components {
         };
         /**
          * @description Cuerpo de `POST /v1/checkout/quote`. COMPONE `CartQuoteInput` (F18) sin cambiar sus campos: `toQuoteInput(cart)` va
-         *     tal cual en `cart`. Topes adicionales: ≤ 200 unidades y ≤ 300 selecciones en total (si no, 400 `QUOTE_LIMITS_EXCEEDED`);
+         *     tal cual en `cart`. Topes adicionales: ≤ 200 unidades en total (si no, 400 `QUOTE_LIMITS_EXCEEDED`);
          *     cuerpo ≤ 64 KB.
          */
         CheckoutQuoteRequest: {
@@ -4637,16 +4410,9 @@ export interface components {
             /** Format: date-time */
             nextOpensAt: string | null;
         };
-        CheckoutModifierLine: {
-            /** Format: uuid */
-            groupId: string;
-            /** Format: uuid */
-            optionId: string;
-            extraPrice: components["schemas"]["CheckoutMoney"];
-        };
         /**
          * @description Una línea por cada elemento de `cart.lines`, en el mismo orden (`index`). En una línea no comprable los importes son `null`.
-         *     `lineSubtotal = (unitPrice + extrasPerUnit) × quantity`; `lineTotal = lineSubtotal − discount`.
+         *     `lineSubtotal = unitPrice × quantity`; `lineTotal = lineSubtotal − discount`.
          */
         CheckoutQuoteLine: {
             index: number;
@@ -4656,8 +4422,6 @@ export interface components {
             status: components["schemas"]["CheckoutLineStatus"];
             /** @description Precio EFECTIVO de la sucursal (F13), nunca `basePrice`. */
             unitPrice: components["schemas"]["CheckoutMoney"] | null;
-            modifiers: components["schemas"]["CheckoutModifierLine"][];
-            extrasPerUnit: components["schemas"]["CheckoutMoney"] | null;
             lineSubtotal: components["schemas"]["CheckoutMoney"] | null;
             discount: components["schemas"]["CheckoutMoney"] | null;
             /** Format: uuid */
@@ -4693,7 +4457,7 @@ export interface components {
         };
         /**
          * @description Motivo que impide continuar. `code` estable (los clientes ramifican por él): por línea (`scope=LINE`, `lineIndex`):
-         *     `UNAVAILABLE`, `INACTIVE`, `NOT_FOUND`, `MODIFIER_INVALID`, `OPTION_UNAVAILABLE`; sucursal (`BRANCH`): `BRANCH_CLOSED` (cerrada o fuera de horario: se informa la apertura, sin programar);
+         *     `UNAVAILABLE`, `INACTIVE`, `NOT_FOUND`; sucursal (`BRANCH`): `BRANCH_CLOSED` (cerrada o fuera de horario: se informa la apertura, sin programar);
          *     modalidad (`FULFILLMENT`; ADR-0036, solo a domicilio): `ADDRESS_INCOMPLETE`, `DELIVERY_UNAVAILABLE` (ningún proveedor cubre: la web informa que por ahora no se llega a esa dirección, sin ofrecer recoger ni programar), `DELIVERY_UNVERIFIED`
          *     (no se pudo verificar cobertura), `DELIVERY_PROVIDER_NOT_SELECTABLE` (el proveedor pedido no es seleccionable).
          *     Valores futuros posibles.
@@ -4726,7 +4490,6 @@ export interface components {
             };
             lines: components["schemas"]["CheckoutQuoteLine"][];
             subtotal: components["schemas"]["CheckoutMoney"];
-            extrasTotal: components["schemas"]["CheckoutMoney"];
             discountTotal: components["schemas"]["CheckoutMoney"];
             /** @description `null` si no hay tarifa verificable para la dirección. */
             deliveryFee: components["schemas"]["CheckoutMoney"] | null;
@@ -4790,17 +4553,11 @@ export interface components {
             notes?: string;
             paymentMethodPreference?: components["schemas"]["OrderPaymentPreference"];
         };
-        OrderDetailModifier: {
-            name: string;
-            extraPrice: components["schemas"]["CheckoutMoney"];
-        };
         /** @description Snapshot de la línea al crear el pedido (inmutable). */
         OrderDetailLine: {
             productName: string;
             quantity: number;
             unitPrice: components["schemas"]["CheckoutMoney"];
-            modifiers: components["schemas"]["OrderDetailModifier"][];
-            extrasPerUnit: components["schemas"]["CheckoutMoney"];
             lineSubtotal: components["schemas"]["CheckoutMoney"];
             discount: components["schemas"]["CheckoutMoney"];
             lineTotal: components["schemas"]["CheckoutMoney"];
@@ -4905,7 +4662,6 @@ export interface components {
             contact: components["schemas"]["OrderDetailContact"];
             notes: string | null;
             subtotal: components["schemas"]["CheckoutMoney"];
-            extrasTotal: components["schemas"]["CheckoutMoney"];
             discountTotal: components["schemas"]["CheckoutMoney"];
             deliveryFee: components["schemas"]["CheckoutMoney"];
             total: components["schemas"]["CheckoutMoney"];
@@ -4930,7 +4686,7 @@ export interface components {
             access: components["schemas"]["OrderGuestAccess"] | null;
         };
         /**
-         * @description F23 (spec 024). Fila del historial del cliente. Columnas mínimas: SIN líneas, modificadores, promociones, dirección, teléfono, correo ni notas. `publicStatus`/`terminal` salen del MISMO
+         * @description F23 (spec 024). Fila del historial del cliente. Columnas mínimas: SIN líneas, promociones, dirección, teléfono, correo ni notas. `publicStatus`/`terminal` salen del MISMO
          *     mapeo de F21 (`OrderPublicStatus`), para que la web no lo reimplemente. Un `rejected`/`cancelled` se lista con su estado y NUNCA con el motivo interno (P64).
          */
         MyOrderSummary: {
@@ -5020,7 +4776,6 @@ export interface components {
             promotions: components["schemas"]["OrderDetailPromotion"][];
             notes: string | null;
             subtotal: components["schemas"]["CheckoutMoney"];
-            extrasTotal: components["schemas"]["CheckoutMoney"];
             discountTotal: components["schemas"]["CheckoutMoney"];
             deliveryFee: components["schemas"]["CheckoutMoney"];
             total: components["schemas"]["CheckoutMoney"];
@@ -5036,20 +4791,16 @@ export interface components {
         };
         /**
          * @description `AVAILABLE`: la línea candidata se puede añadir tal cual (puede traer avisos informativos: `PRICE_CHANGED`, `QUANTITY_ADJUSTED`, `NOTE_DROPPED`).
-         *     `NEEDS_CONFIGURATION`: el producto se puede pedir pero el cliente debe volver a elegir (opción retirada/inactiva, selección obligatoria nueva o regla de grupo cambiada); `candidate`
-         *     trae solo lo retenido y NO debe añadirse al carrito sin que el cliente la configure. `UNAVAILABLE`: no se puede pedir en esa sucursal; sin `candidate`.
+         *     `UNAVAILABLE`: no se puede pedir en esa sucursal; sin `candidate`.
          * @enum {string}
          */
-        OrderReorderLineStatus: "AVAILABLE" | "NEEDS_CONFIGURATION" | "UNAVAILABLE";
+        OrderReorderLineStatus: "AVAILABLE" | "UNAVAILABLE";
         /**
          * @description Diagnóstico estable (los clientes ramifican por el código, no por texto; deben tolerar valores futuros). Bloqueantes de la línea: `PRODUCT_REMOVED` (el producto ya no existe),
-         *     `PRODUCT_INACTIVE` (inactivo o su categoría no es visible), `PRODUCT_OUT_OF_STOCK` (agotado en la sucursal), `BRANCH_UNAVAILABLE` (sucursal inactiva). Piden reconfigurar:
-         *     `OPTION_REMOVED` (la opción ya no se ofrece con el producto), `OPTION_INACTIVE` (la opción o su grupo están inactivos), `GROUP_RULE_CHANGED` (la selección retenida excede el máximo vigente
-         *     del grupo), `REQUIRED_SELECTION_MISSING` (hay un grupo obligatorio sin la selección mínima). Informativos: `PRICE_CHANGED` (precio por unidad vigente distinto del histórico, ambos con los extras
-         *     retenidos), `QUANTITY_ADJUSTED` (la cantidad histórica excedía el tope vigente), `NOTE_DROPPED` (la nota no cumple el formato vigente y se omitió).
+         *     `PRODUCT_INACTIVE` (inactivo o su categoría no es visible), `PRODUCT_OUT_OF_STOCK` (agotado en la sucursal), `BRANCH_UNAVAILABLE` (sucursal inactiva). Informativos: `PRICE_CHANGED` (precio por unidad vigente distinto del histórico), `QUANTITY_ADJUSTED` (la cantidad histórica excedía el tope vigente), `NOTE_DROPPED` (la nota no cumple el formato vigente y se omitió).
          * @enum {string}
          */
-        OrderReorderIssueCode: "PRODUCT_REMOVED" | "PRODUCT_INACTIVE" | "PRODUCT_OUT_OF_STOCK" | "BRANCH_UNAVAILABLE" | "OPTION_REMOVED" | "OPTION_INACTIVE" | "GROUP_RULE_CHANGED" | "REQUIRED_SELECTION_MISSING" | "PRICE_CHANGED" | "QUANTITY_ADJUSTED" | "NOTE_DROPPED";
+        OrderReorderIssueCode: "PRODUCT_REMOVED" | "PRODUCT_INACTIVE" | "PRODUCT_OUT_OF_STOCK" | "BRANCH_UNAVAILABLE" | "PRICE_CHANGED" | "QUANTITY_ADJUSTED" | "NOTE_DROPPED";
         OrderReorderIssue: {
             code: components["schemas"]["OrderReorderIssueCode"];
             /**
@@ -5057,16 +4808,9 @@ export interface components {
              * @enum {string}
              */
             severity: "info" | "warning" | "blocking";
-            /** Format: uuid */
-            groupId?: string | null;
-            groupName?: string | null;
-            /** Format: uuid */
-            optionId?: string | null;
-            /** @description Nombre de la opción tal como quedó en el pedido (snapshot) cuando ya no existe. */
-            optionName?: string | null;
-            /** @description Solo `PRICE_CHANGED`: precio por unidad del pedido original (con los extras retenidos). Informativo; NO se reutiliza. */
+            /** @description Solo `PRICE_CHANGED`: precio por unidad del pedido original. Informativo; NO se reutiliza. */
             previousUnitPrice?: components["schemas"]["CheckoutMoney"] | null;
-            /** @description Solo `PRICE_CHANGED`: precio por unidad vigente en la sucursal (con los extras retenidos). */
+            /** @description Solo `PRICE_CHANGED`: precio por unidad vigente en la sucursal. */
             currentUnitPrice?: components["schemas"]["CheckoutMoney"] | null;
             /** @description Solo `QUANTITY_ADJUSTED`: cantidad original. */
             from?: number | null;
@@ -5078,35 +4822,21 @@ export interface components {
             productName: string;
             quantity: number;
             unitPrice: components["schemas"]["CheckoutMoney"];
-            extrasPerUnit: components["schemas"]["CheckoutMoney"];
-            modifiers: components["schemas"]["OrderDetailModifier"][];
             notes: string | null;
         };
         /** @description Precios VIGENTES de la sucursal, solo para mostrar (el servidor recotiza en F19/F20). */
         OrderReorderCurrent: {
-            /** @description Precio efectivo de la sucursal (F13), SIN extras. */
+            /** @description Precio efectivo de la sucursal (F13). */
             unitPrice: components["schemas"]["CheckoutMoney"];
-            /** @description Suma de los extras RETENIDOS a su precio vigente, por unidad. */
-            extrasPerUnit: components["schemas"]["CheckoutMoney"];
-        };
-        OrderReorderOptionDisplay: {
-            /** Format: uuid */
-            groupId: string;
-            /** Format: uuid */
-            optionId: string;
-            groupName: string;
-            optionName: string;
-            extraPrice: components["schemas"]["CheckoutMoney"];
         };
         /** @description Datos para pintar la línea del carrito sin otra petición (nombres vigentes). NO son fuente de verdad del precio. */
         OrderReorderCandidateDisplay: {
             name: string;
             imageUrl: string | null;
             unitPrice: components["schemas"]["CheckoutMoney"];
-            options: components["schemas"]["OrderReorderOptionDisplay"][];
         };
         /**
-         * @description Línea candidata. `line` es EXACTAMENTE `CartQuoteLineInput` (F18; solo ids, `selections` ordenadas por `groupId` y `optionId`); `slug`, `note` y `display` completan la línea del carrito local.
+         * @description Línea candidata. `line` es EXACTAMENTE `CartQuoteLineInput` (F18; solo ids y cantidad); `slug`, `note` y `display` completan la línea del carrito local.
          *     `note` es la observación del cliente en ese pedido (≤ 140), copiada solo si cumple el formato vigente.
          */
         OrderReorderCandidate: {
@@ -5123,7 +4853,7 @@ export interface components {
             /** @description `null` si el producto no existe, no es visible o la sucursal no está activa. */
             current: components["schemas"]["OrderReorderCurrent"] | null;
             issues: components["schemas"]["OrderReorderIssue"][];
-            /** @description `null` en `UNAVAILABLE`. En `NEEDS_CONFIGURATION` solo trae lo retenido y NO es agregable sin configurar. */
+            /** @description `null` en `UNAVAILABLE`. */
             candidate: components["schemas"]["OrderReorderCandidate"] | null;
         };
         /** @description Sucursal contra la que se validó. `acceptingOrders=false` NO impide añadir al carrito (F19 decide al cotizar), solo avisa. */
@@ -5144,7 +4874,6 @@ export interface components {
         OrderReorderSummary: {
             lines: number;
             available: number;
-            needsConfiguration: number;
             unavailable: number;
             /** @description Líneas con aviso `PRICE_CHANGED`. */
             priceChanged: number;
@@ -5276,102 +5005,6 @@ export interface components {
         OrderBlocked: components["schemas"]["ErrorResponse"] & {
             blockers: components["schemas"]["CheckoutBlocker"][];
         };
-        AdminModifier: {
-            /** Format: uuid */
-            id: string;
-            /** Format: uuid */
-            groupId: string;
-            name: string;
-            extraPrice: components["schemas"]["ModifierExtraPrice"];
-            active: boolean;
-            sortOrder: number;
-            /** Format: date-time */
-            createdAt: string;
-            /** Format: date-time */
-            updatedAt: string;
-        };
-        AdminModifierList: {
-            items: components["schemas"]["AdminModifier"][];
-        };
-        AdminModifierGroupSummary: {
-            /** Format: uuid */
-            id: string;
-            name: string;
-            minSelect: number;
-            maxSelect: number;
-            /** @description Derivado: `minSelect >= 1` (no se almacena). */
-            required: boolean;
-            active: boolean;
-            /** @description Opciones totales (activas e inactivas). */
-            optionCount: number;
-            activeOptionCount: number;
-            /** @description Productos a los que está asociado. */
-            productCount: number;
-            /** Format: date-time */
-            createdAt: string;
-            /** Format: date-time */
-            updatedAt: string;
-        };
-        /** @description Grupo con todas sus opciones (activas e inactivas) ordenadas por `sortOrder`. */
-        AdminModifierGroup: components["schemas"]["AdminModifierGroupSummary"] & {
-            options: components["schemas"]["AdminModifier"][];
-        };
-        AdminModifierGroupPage: {
-            items: components["schemas"]["AdminModifierGroupSummary"][];
-            page: number;
-            pageSize: number;
-            total: number;
-        };
-        AdminProductModifiers: {
-            /** Format: uuid */
-            productId: string;
-            /** @description Grupos asociados (activos e inactivos) en el orden de asociación, con todas sus opciones. */
-            groups: components["schemas"]["AdminModifierGroup"][];
-        };
-        ModifierOptionInput: {
-            name: string;
-            /** @description Opcional; por defecto `"0.00"`. */
-            extraPrice?: components["schemas"]["ModifierExtraPrice"];
-        };
-        CreateModifierGroupRequest: {
-            name: string;
-            /** @description Opcional, por defecto 0. Rango y relación (0 <= min <= max) => 422 `MODIFIER_LIMITS_INVALID` (no 400). */
-            minSelect?: number;
-            /** @description Opcional, por defecto 1. Debe estar en 1-20 => 422 `MODIFIER_LIMITS_INVALID` (no 400). */
-            maxSelect?: number;
-            /** @description Opcional; por defecto `true`. */
-            active?: boolean;
-            /** @description Opcional. Máx. 30 (31-100 => 422 `MODIFIER_LIMIT_REACHED`). El orden define `sortOrder`. */
-            options?: components["schemas"]["ModifierOptionInput"][];
-        };
-        UpdateModifierGroupRequest: {
-            name?: string;
-            /** @description Rango y relación => 422 `MODIFIER_LIMITS_INVALID`. */
-            minSelect?: number;
-            /** @description 1-20 => si no, 422 `MODIFIER_LIMITS_INVALID`. */
-            maxSelect?: number;
-            active?: boolean;
-        };
-        CreateModifierRequest: {
-            name: string;
-            /** @description Opcional; por defecto `"0.00"`. */
-            extraPrice?: components["schemas"]["ModifierExtraPrice"];
-            /** @description Opcional; por defecto `true`. */
-            active?: boolean;
-        };
-        UpdateModifierRequest: {
-            name?: string;
-            extraPrice?: components["schemas"]["ModifierExtraPrice"];
-            active?: boolean;
-        };
-        ReorderModifiersRequest: {
-            /** @description TODAS las opciones actuales del grupo, en el orden deseado, sin duplicados ni ajenas (si no => 422 `MODIFIER_REORDER_MISMATCH`). */
-            orderedIds: string[];
-        };
-        ReplaceProductModifierGroupsRequest: {
-            /** @description Lista completa y ordenada (`[]` quita todos). Máx. 10 (11-50 => 422 `MODIFIER_LIMIT_REACHED`); duplicados/inexistentes/inactivos nuevos => 422 `MODIFIER_GROUP_INVALID`. */
-            groupIds: string[];
-        };
         /** @description Promoción pública INDICATIVA vigente que aplica a un producto en una sucursal (F15; cantidad 1, precio de la sucursal, esa promoción por sí sola). NO es una cotización y nunca revela un cupón ni su código. */
         StoreProductPromo: {
             /** Format: uuid */
@@ -5385,7 +5018,7 @@ export interface components {
         };
         /**
          * @description Tarjeta de un producto visible (F13, ampliada en F17). Los 4 primeros campos son los de F13 y no cambian de significado; los demás son aditivos y el servidor siempre los envía.
-         *     Sin precio base ni indicio de override, sin stock, sin SKU, sin modificadores ni galería.
+         *     Sin precio base ni indicio de override, sin stock, sin SKU ni galería.
          */
         StoreBranchMenuItem: {
             /** Format: uuid */
@@ -6069,7 +5702,6 @@ export interface components {
             contact: components["schemas"]["AdminOrderContact"];
             notes: string | null;
             subtotal: components["schemas"]["CheckoutMoney"];
-            extrasTotal: components["schemas"]["CheckoutMoney"];
             discountTotal: components["schemas"]["CheckoutMoney"];
             deliveryFee: components["schemas"]["CheckoutMoney"];
             payment: components["schemas"]["AdminOrderPaymentSummary"];
@@ -6619,10 +6251,6 @@ export interface components {
         ProductId: string;
         /** @description Slug público del producto (`products.slug`). */
         ProductSlug: string;
-        /** @description UUID del grupo de modificadores (`modifier_groups.id`). */
-        ModifierGroupId: string;
-        /** @description UUID de la opción (`modifiers.id`). */
-        ModifierId: string;
         /** @description UUID del asset de medios (`media_assets.id`, F14). */
         MediaAssetId: string;
         /** @description UUID de la fila de imagen del producto (`product_media.id`, F14). */
@@ -12641,705 +12269,6 @@ export interface operations {
                 };
             };
             /** @description `PRODUCTS_BUSY`: la transacción agotó su tiempo; reintentable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    listAdminModifierGroups: {
-        parameters: {
-            query?: {
-                q?: string;
-                /** @description Sin valor = todos. */
-                active?: boolean;
-                page?: number;
-                pageSize?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Página de grupos (resumen) */
-            200: {
-                headers: {
-                    /** @description no-store */
-                    "Cache-Control"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AdminModifierGroupPage"];
-                };
-            };
-            /** @description Parámetros de consulta inválidos */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Token ausente, inválido o expirado */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description No es personal activo, falta `catalog.read` o la sesión no es aal2 */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    createAdminModifierGroup: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreateModifierGroupRequest"];
-            };
-        };
-        responses: {
-            /** @description Grupo creado (con opciones) */
-            201: {
-                headers: {
-                    /** @description no-store */
-                    "Cache-Control"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AdminModifierGroup"];
-                };
-            };
-            /** @description Forma inválida (nombre, tipos, UUID, propiedades desconocidas) */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Token ausente, inválido o expirado */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description No es personal activo, falta `catalog.create` con alcance global o la sesión no es aal2 */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description `MODIFIER_GROUP_NAME_TAKEN` o `MODIFIER_NAME_TAKEN` */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description `MODIFIER_LIMITS_INVALID` o `MODIFIER_LIMIT_REACHED` */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description `MODIFIERS_BUSY`: bloqueo no disponible o la transacción agotó su tiempo; reintentable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    getAdminModifierGroup: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description UUID del grupo de modificadores (`modifier_groups.id`). */
-                id: components["parameters"]["ModifierGroupId"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Grupo con opciones */
-            200: {
-                headers: {
-                    /** @description no-store */
-                    "Cache-Control"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AdminModifierGroup"];
-                };
-            };
-            /** @description UUID inválido */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Token ausente, inválido o expirado */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description No es personal activo, falta `catalog.read` o la sesión no es aal2 */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description `MODIFIER_GROUP_NOT_FOUND` */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    updateAdminModifierGroup: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description UUID del grupo de modificadores (`modifier_groups.id`). */
-                id: components["parameters"]["ModifierGroupId"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpdateModifierGroupRequest"];
-            };
-        };
-        responses: {
-            /** @description Grupo actualizado (o sin cambios) */
-            200: {
-                headers: {
-                    /** @description no-store */
-                    "Cache-Control"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AdminModifierGroup"];
-                };
-            };
-            /** @description Forma inválida, cuerpo vacío o campos no permitidos */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Token ausente, inválido o expirado */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description No es personal activo, falta `catalog.update` con alcance global o la sesión no es aal2 */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description `MODIFIER_GROUP_NOT_FOUND` */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description `MODIFIER_GROUP_NAME_TAKEN` */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description `MODIFIER_LIMITS_INVALID` */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description `MODIFIERS_BUSY`: bloqueo no disponible o la transacción agotó su tiempo; reintentable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    createAdminModifier: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description UUID del grupo de modificadores (`modifier_groups.id`). */
-                id: components["parameters"]["ModifierGroupId"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreateModifierRequest"];
-            };
-        };
-        responses: {
-            /** @description Opción creada */
-            201: {
-                headers: {
-                    /** @description no-store */
-                    "Cache-Control"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AdminModifier"];
-                };
-            };
-            /** @description Forma inválida (nombre, precio, UUID, propiedades desconocidas) */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Token ausente, inválido o expirado */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description No es personal activo, falta `catalog.create` con alcance global o la sesión no es aal2 */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description `MODIFIER_GROUP_NOT_FOUND` */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description `MODIFIER_NAME_TAKEN` */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description `MODIFIER_LIMIT_REACHED` */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description `MODIFIERS_BUSY`: bloqueo no disponible o la transacción agotó su tiempo; reintentable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    reorderAdminModifiers: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description UUID del grupo de modificadores (`modifier_groups.id`). */
-                id: components["parameters"]["ModifierGroupId"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ReorderModifiersRequest"];
-            };
-        };
-        responses: {
-            /** @description Opciones con su nuevo orden */
-            200: {
-                headers: {
-                    /** @description no-store */
-                    "Cache-Control"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AdminModifierList"];
-                };
-            };
-            /** @description Forma inválida (UUID mal formado, más de 30 elementos, propiedades desconocidas) */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Token ausente, inválido o expirado */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description No es personal activo, falta `catalog.update` con alcance global o la sesión no es aal2 */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description `MODIFIER_GROUP_NOT_FOUND` */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description `MODIFIER_REORDER_MISMATCH` */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description `MODIFIERS_BUSY`: bloqueo no disponible o la transacción agotó su tiempo; reintentable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    updateAdminModifier: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description UUID de la opción (`modifiers.id`). */
-                id: components["parameters"]["ModifierId"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpdateModifierRequest"];
-            };
-        };
-        responses: {
-            /** @description Opción actualizada (o sin cambios) */
-            200: {
-                headers: {
-                    /** @description no-store */
-                    "Cache-Control"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AdminModifier"];
-                };
-            };
-            /** @description Forma inválida, cuerpo vacío o campos no permitidos */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Token ausente, inválido o expirado */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description No es personal activo, falta `catalog.update` con alcance global o la sesión no es aal2 */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description `MODIFIER_NOT_FOUND` */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description `MODIFIER_NAME_TAKEN` */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description `MODIFIER_GROUP_UNSATISFIABLE` */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description `MODIFIERS_BUSY`: bloqueo no disponible o la transacción agotó su tiempo; reintentable */
-            503: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    getAdminProductModifiers: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description UUID del producto (`products.id`). */
-                id: components["parameters"]["ProductId"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Grupos del producto */
-            200: {
-                headers: {
-                    /** @description no-store */
-                    "Cache-Control"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AdminProductModifiers"];
-                };
-            };
-            /** @description UUID inválido */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Token ausente, inválido o expirado */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description No es personal activo, falta `catalog.read` o la sesión no es aal2 */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description `PRODUCT_NOT_FOUND` */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-        };
-    };
-    replaceAdminProductModifierGroups: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description UUID del producto (`products.id`). */
-                id: components["parameters"]["ProductId"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ReplaceProductModifierGroupsRequest"];
-            };
-        };
-        responses: {
-            /** @description Grupos del producto tras el reemplazo */
-            200: {
-                headers: {
-                    /** @description no-store */
-                    "Cache-Control"?: string;
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AdminProductModifiers"];
-                };
-            };
-            /** @description Forma inválida (UUID mal formado, más de 50 elementos, propiedades desconocidas) */
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description Token ausente, inválido o expirado */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description No es personal activo, falta `catalog.update` con alcance global o la sesión no es aal2 */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description `PRODUCT_NOT_FOUND` */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description `MODIFIER_GROUP_INVALID` o `MODIFIER_LIMIT_REACHED` */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ErrorResponse"];
-                };
-            };
-            /** @description `MODIFIERS_BUSY`: bloqueo no disponible o la transacción agotó su tiempo; reintentable */
             503: {
                 headers: {
                     [name: string]: unknown;

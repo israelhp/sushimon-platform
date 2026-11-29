@@ -259,9 +259,9 @@ describe('vocabulario público de pago (detalle, seguimiento y recibo)', () => {
       source({
         payment: {
           status: 'paid',
-          amount: '165.00',
+          amount: '155.00',
           tendered: '200.00',
-          change: '35.00',
+          change: '45.00',
           receivedAt: PAID_AT,
         },
       }),
@@ -269,9 +269,9 @@ describe('vocabulario público de pago (detalle, seguimiento y recibo)', () => {
     );
     expect(r.payment).toMatchObject({
       status: 'PAID',
-      amountPaid: '165.00',
+      amountPaid: '155.00',
       tendered: '200.00',
-      change: '35.00',
+      change: '45.00',
     });
     expect(r.payment.amountPaid).toBe(r.total);
     expect(toOrderReceipt(source({ payment: null }), NOW).payment.status).toBe('PENDING');
@@ -291,7 +291,6 @@ describe('vocabulario público de pago (detalle, seguimiento y recibo)', () => {
           deliveryProvider: null,
           notes: null,
           subtotal: '10.00',
-          extrasTotal: '0.00',
           discountTotal: '0.00',
           deliveryFee: '0.00',
           total: '10.00',
@@ -389,7 +388,6 @@ describe('barrido: el payload público NO contiene datos internos aunque el orig
           deliveryProvider: null,
           notes: null,
           subtotal: '10.00',
-          extrasTotal: '0.00',
           discountTotal: '0.00',
           deliveryFee: '0.00',
           total: '10.00',
@@ -421,7 +419,7 @@ describe('barrido: el payload público NO contiene datos internos aunque el orig
     );
     const receipt = toOrderReceipt(
       source({
-        payment: { ...dirty, amount: '165.00', tendered: '200.00', change: '35.00' },
+        payment: { ...dirty, amount: '155.00', tendered: '200.00', change: '45.00' },
       }),
       NOW,
     );

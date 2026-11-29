@@ -15,9 +15,6 @@ import { CategoriesRepository } from '../src/categories/categories.repository.js
 import { DbGate } from '../src/common/concurrency/db-gate.js';
 import { validateEnv, type Env } from '../src/config/env.js';
 import { PrismaService } from '../src/database/prisma.service.js';
-import { ModifierSelectionService } from '../src/modifiers/modifier-selection.service.js';
-import { ModifiersQueryService } from '../src/modifiers/modifiers-query.service.js';
-import { ModifiersRepository } from '../src/modifiers/modifiers.repository.js';
 import { encodeCursor } from '../src/orders/order-cursor.js';
 import { OrderDocumentsService } from '../src/orders/order-documents.service.js';
 import { toOrderDetail } from '../src/orders/order-mapper.js';
@@ -57,10 +54,10 @@ const TZ = 'America/Guatemala';
 const ready = url
   ? await withClient(url, async (c) => {
       const res = await c.query<{ n: number }>(
-        `SELECT count(*)::int AS n FROM unnest(ARRAY['app.orders','app.order_items','app.order_item_modifiers','app.order_addresses','app.order_access_tokens','app.order_status_history','app.customers','app.products','app.branch_products','app.modifiers']) t
+        `SELECT count(*)::int AS n FROM unnest(ARRAY['app.orders','app.order_items','app.order_addresses','app.order_access_tokens','app.order_status_history','app.customers','app.products','app.branch_products']) t
           WHERE to_regclass(t) IS NOT NULL`,
       );
-      return (res.rows[0]?.n ?? 0) === 10;
+      return (res.rows[0]?.n ?? 0) === 8;
     }).catch(() => false)
   : false;
 if (url && !ready) {
@@ -77,10 +74,8 @@ interface SeedLine {
   name: string;
   quantity: number;
   unit: string;
-  extras?: string;
   discount?: string;
   notes?: string | null;
-  mods?: { id: string | null; name: string; price: string }[];
 }
 interface SeedOrder {
   customerId?: string | null;
@@ -111,10 +106,6 @@ describe.skipIf(!url || !ready)('Historial, recibo y reorden contra PostgreSQL r
   let pHidden = '';
   let pSold = '';
   let pCheap = '';
-  let groupId = '';
-  let optSoya = '';
-  let optPicante = '';
-  let optVieja = '';
   let customer1 = '';
   let customer2 = '';
   const auth1 = randomUUID();
@@ -123,7 +114,6 @@ describe.skipIf(!url || !ready)('Historial, recibo y reorden contra PostgreSQL r
   const branchIds = new Set<string>();
   const productIds = new Set<string>();
   const categoryIds = new Set<string>();
-  const groupIds = new Set<string>();
   const authUserIds = new Set<string>();
   const orderIds = new Set<string>();
   const stmts = { n: 0 };
@@ -214,18 +204,14 @@ describe.skipIf(!url || !ready)('Historial, recibo y reorden contra PostgreSQL r
     return c.id;
   };
 
-  /** Inserta pedido + líneas + extras (+ dirección si DELIVERY) + historial (+ token) por SQL, en UNA transacción. */
+  /** Inserta pedido + líneas (+ dirección si DELIVERY) + historial (+ token) por SQL, en UNA transacción. */
   const seedOrder = async (o: SeedOrder): Promise<string> => {
     const id = randomUUID();
     phoneSeq += 1;
     const lines = o.lines ?? [{ productId: pOk, name: 'Roll', quantity: 1, unit: '50.00' }];
     const cents = (v: string) => Math.round(Number(v) * 100);
-    const subtotal = lines.reduce(
-      (s, l) => s + (cents(l.unit) + cents(l.extras ?? '0.00')) * l.quantity,
-      0,
-    );
+    const subtotal = lines.reduce((s, l) => s + cents(l.unit) * l.quantity, 0);
     const discount = lines.reduce((s, l) => s + cents(l.discount ?? '0.00'), 0);
-    const extrasTotal = lines.reduce((s, l) => s + cents(l.extras ?? '0.00') * l.quantity, 0);
     const fee = o.delivery ? cents(o.fee ?? '15.00') : 0;
     const dec = (c: number) => (c / 100).toFixed(2);
     // PICKUP = pedido histórico (la 0024 rechaza PICKUP nuevos): placed_at anterior al corte si la 0024 está aplicada.
@@ -239,9 +225,9 @@ describe.skipIf(!url || !ready)('Historial, recibo y reorden contra PostgreSQL r
       try {
         await c.query(
           `INSERT INTO app.orders (id, branch_id, customer_id, customer_name, customer_phone, customer_email, fulfillment_type,
-                                   delivery_provider, notes, status, subtotal, extras_total, discount_total, delivery_fee, total,
+                                   delivery_provider, notes, status, subtotal, discount_total, delivery_fee, total,
                                    payment_method_preference, placed_at)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'zz-nota',$9,$10,$11,$12,$13,$14,'cash', COALESCE($15::timestamptz, now()))`,
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'zz-nota',$9,$10,$11,$12,$13,'cash', COALESCE($14::timestamptz, now()))`,
           [
             id,
             o.branch,
@@ -253,7 +239,6 @@ describe.skipIf(!url || !ready)('Historial, recibo y reorden contra PostgreSQL r
             o.delivery ? (o.provider ?? 'OWN') : null,
             o.status ?? 'delivered',
             dec(subtotal),
-            dec(extrasTotal),
             dec(discount),
             dec(fee),
             dec(subtotal - discount + fee),
@@ -268,9 +253,9 @@ describe.skipIf(!url || !ready)('Historial, recibo y reorden contra PostgreSQL r
           );
         }
         for (const [i, l] of lines.entries()) {
-          const item = await c.query<{ id: string }>(
-            `INSERT INTO app.order_items (order_id, line_no, product_id, product_name, quantity, unit_price, extras_per_unit, line_discount, notes)
-             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`,
+          await c.query(
+            `INSERT INTO app.order_items (order_id, line_no, product_id, product_name, quantity, unit_price, line_discount, notes)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
             [
               id,
               i + 1,
@@ -278,18 +263,10 @@ describe.skipIf(!url || !ready)('Historial, recibo y reorden contra PostgreSQL r
               l.name,
               l.quantity,
               l.unit,
-              l.extras ?? '0.00',
               l.discount ?? '0.00',
               l.notes ?? null,
             ],
           );
-          for (const m of l.mods ?? []) {
-            await c.query(
-              `INSERT INTO app.order_item_modifiers (order_item_id, modifier_id, modifier_name, quantity, unit_extra_price)
-               VALUES ($1,$2,$3,1,$4)`,
-              [item.rows[0]?.id, m.id, m.name, m.price],
-            );
-          }
         }
         await c.query(
           `INSERT INTO app.order_status_history (order_id, old_status, new_status, changed_at, reason)
@@ -354,18 +331,12 @@ describe.skipIf(!url || !ready)('Historial, recibo y reorden contra PostgreSQL r
     const clock = new SystemClock();
     const gate = new DbGate(4, 16, 20_000, ordersBusy);
     const catQuery = new CategoriesQueryService(new CategoriesRepository(prisma));
-    const modRepo = new ModifiersRepository(prisma);
     ordersRepo = new OrdersRepository(prisma, new AuditService());
     history = new MyOrdersService(new MyOrdersRepository(prisma), clock, gate);
     docs = new OrderDocumentsService(
       new OrderSourceRepository(prisma),
       new BranchOffersService(new BranchProductsRepository(prisma), catQuery),
-      new ModifierSelectionService(modRepo),
-      new ProductsQueryService(
-        new ProductsRepository(prisma),
-        catQuery,
-        new ModifiersQueryService(modRepo),
-      ),
+      new ProductsQueryService(new ProductsRepository(prisma), catQuery),
       new BranchAvailabilityService(new BranchScheduleRepository(prisma), clock, TZ),
       clock,
       gate,
@@ -386,21 +357,6 @@ describe.skipIf(!url || !ready)('Historial, recibo y reorden contra PostgreSQL r
     await prisma.branchProduct.create({
       data: { branchId: branchA, productId: pSold, available: false },
     });
-    const g = await prisma.modifierGroup.create({
-      data: { name: `zz-Salsas ${run}`, minSelect: 1, maxSelect: 2 },
-    });
-    groupId = g.id;
-    groupIds.add(g.id);
-    const mk = async (name: string, price: string, active: boolean, sortOrder: number) =>
-      (
-        await prisma.modifier.create({
-          data: { groupId, name, extraPrice: price, active, sortOrder },
-        })
-      ).id;
-    optSoya = await mk(`zz-Soya ${run}`, '1.50', true, 0);
-    optPicante = await mk(`zz-Picante ${run}`, '0.10', true, 1);
-    optVieja = await mk(`zz-Vieja ${run}`, '9.00', false, 2);
-    await prisma.productModifierGroup.create({ data: { productId: pOk, groupId, sortOrder: 0 } });
     customer1 = await newCustomer(auth1);
     customer2 = await newCustomer(auth2);
   }, 120_000);
@@ -421,10 +377,6 @@ describe.skipIf(!url || !ready)('Historial, recibo y reorden contra PostgreSQL r
         try {
           await c.query("SET LOCAL app.allow_order_cleanup = 'on'");
           await c.query("SET LOCAL app.allow_audit_cleanup = 'on'");
-          await c.query(
-            'DELETE FROM app.order_item_modifiers WHERE order_item_id IN (SELECT id FROM app.order_items WHERE order_id = ANY($1::uuid[]))',
-            [ids],
-          );
           for (const t of [
             'order_access_tokens',
             'order_status_history',
@@ -456,16 +408,6 @@ describe.skipIf(!url || !ready)('Historial, recibo y reorden contra PostgreSQL r
           'DELETE FROM app.branch_products WHERE branch_id = ANY($1::uuid[]) OR product_id = ANY($2::uuid[])',
           [[...branchIds], [...productIds]],
         );
-        await c.query(
-          'DELETE FROM app.product_modifier_groups WHERE product_id = ANY($1::uuid[])',
-          [[...productIds]],
-        );
-        await c.query('DELETE FROM app.modifiers WHERE group_id = ANY($1::uuid[])', [
-          [...groupIds],
-        ]);
-        await c.query('DELETE FROM app.modifier_groups WHERE id = ANY($1::uuid[])', [
-          [...groupIds],
-        ]);
       });
       await cleanupTestData(url, { authUserIds, branchIds, productIds, categoryIds });
     }
@@ -641,9 +583,7 @@ describe.skipIf(!url || !ready)('Historial, recibo y reorden contra PostgreSQL r
           name: `zz-Original ${run}`,
           quantity: 2,
           unit: '20.00',
-          extras: '1.50',
           discount: '4.00',
-          mods: [{ id: optSoya, name: 'Soya', price: '1.50' }],
         },
       ],
     });
@@ -652,23 +592,15 @@ describe.skipIf(!url || !ready)('Historial, recibo y reorden contra PostgreSQL r
       where: { id: product.id },
       data: { name: `zz-CAMBIADO ${run}`, basePrice: '99.00' },
     });
-    await prisma.modifier.update({
-      where: { id: optSoya },
-      data: { name: `zz-Soya NUEVA ${run}`, extraPrice: '7.00' },
-    });
     const after = await docs.receipt(who(auth1), id, undefined);
     expect({ ...after, generatedAt: '' }).toEqual({ ...before, generatedAt: '' });
-    await prisma.modifier.update({
-      where: { id: optSoya },
-      data: { name: `zz-Soya ${run}`, extraPrice: '1.50' },
-    });
     expect(before).toMatchObject({
       fiscalStatus: 'NOT_FISCAL',
       timeZone: 'America/Guatemala',
       status: 'rejected',
       // F24: pedido sembrado por SQL (sin fila de pago) = histórico: se lee CASH/PENDING con importes null.
       payment: { method: 'CASH', status: 'PENDING', amountPaid: null },
-      total: '54.00', // 2 x (20.00 + 1.50) - 4.00 + 15.00 (entrega)
+      total: '51.00', // 2 x 20.00 - 4.00 + 15.00 (entrega)
     });
     expect(before.address).toMatchObject({ addressLine: 'zz-DIRECCION' });
     const raw = JSON.stringify(before);
@@ -694,7 +626,7 @@ describe.skipIf(!url || !ready)('Historial, recibo y reorden contra PostgreSQL r
       >,
     );
     expect(before.lines).toEqual(detail.lines);
-    for (const k of ['subtotal', 'extrasTotal', 'discountTotal', 'deliveryFee', 'total'] as const) {
+    for (const k of ['subtotal', 'discountTotal', 'deliveryFee', 'total'] as const) {
       expect(before[k]).toBe(detail[k]);
     }
     // #24: disponible en todos los estados
@@ -762,7 +694,6 @@ describe.skipIf(!url || !ready)('Historial, recibo y reorden contra PostgreSQL r
 
   it('filas 27-40, 28, 43: vista previa contra el catálogo real; BRANCH_NOT_FOUND tras autorizar; NO escribe nada', async (ctx) => {
     skipUnlessReady(ctx);
-    const gone = `zz-Fantasma ${run}`;
     const id = await seedOrder({
       customerId: customer1,
       branch: branchA,
@@ -772,13 +703,6 @@ describe.skipIf(!url || !ready)('Historial, recibo y reorden contra PostgreSQL r
           name: 'Roll',
           quantity: 2,
           unit: '40.00',
-          extras: '1.60',
-          mods: [
-            { id: optSoya, name: 'Soya', price: '1.50' },
-            { id: optPicante, name: 'Picante', price: '0.10' },
-            { id: optVieja, name: 'Vieja', price: '9.00' },
-            { id: null, name: gone, price: '2.00' },
-          ],
           notes: 'sin wasabi',
         },
         { productId: null, name: 'Producto borrado', quantity: 1, unit: '10.00' },
@@ -790,18 +714,10 @@ describe.skipIf(!url || !ready)('Historial, recibo y reorden contra PostgreSQL r
     const before = await counts();
     const p = await docs.previewReorder(who(auth1), id, undefined, undefined);
     const byNo = (n: number) => p.lines.find((l) => l.lineNo === n);
-    // #33/#34: opción retirada e inactiva => NEEDS_CONFIGURATION; la opción NO se sustituye
-    expect(byNo(1)?.status).toBe('NEEDS_CONFIGURATION');
-    expect(byNo(1)?.issues.map((i) => i.code)).toEqual([
-      'OPTION_INACTIVE',
-      'OPTION_REMOVED',
-      'PRICE_CHANGED',
-    ]);
-    expect(
-      byNo(1)
-        ?.candidate?.line.selections.map((s) => s.optionId)
-        .sort(),
-    ).toEqual([optSoya, optPicante].sort());
+    // #33: línea disponible; el precio cambió (40.00 histórico vs 50.00 vigente) y solo se informa
+    expect(byNo(1)?.status).toBe('AVAILABLE');
+    expect(byNo(1)?.issues.map((i) => i.code)).toEqual(['PRICE_CHANGED']);
+    expect(byNo(1)?.candidate?.line).toEqual({ productId: pOk, quantity: 2 });
     expect(byNo(2)).toMatchObject({ status: 'UNAVAILABLE', current: null, candidate: null });
     expect(byNo(2)?.issues[0]?.code).toBe('PRODUCT_REMOVED');
     expect(byNo(3)?.issues[0]?.code).toBe('PRODUCT_INACTIVE');
@@ -814,12 +730,11 @@ describe.skipIf(!url || !ready)('Historial, recibo y reorden contra PostgreSQL r
     });
     expect(p.summary).toMatchObject({
       lines: 5,
-      available: 1,
-      needsConfiguration: 1,
+      available: 2,
       unavailable: 3,
       canAddAny: true,
-      units: 1,
-      estimatedSubtotal: '5.00',
+      units: 3,
+      estimatedSubtotal: '105.00',
     });
     // #28: sin escrituras (conteos y secuencia intactos) y sin Idempotency-Key
     expect(await counts()).toEqual(before);

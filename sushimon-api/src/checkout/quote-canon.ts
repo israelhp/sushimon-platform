@@ -17,7 +17,6 @@ export function canonicalInput(
     .map((l) => ({
       p: l.productId.toLowerCase(),
       q: l.quantity,
-      s: l.selections.map((x) => [x.groupId.toLowerCase(), x.optionId.toLowerCase()]).sort(),
     }))
     .sort((a, b) => (JSON.stringify(a) < JSON.stringify(b) ? -1 : 1));
   return {
@@ -34,18 +33,10 @@ export function canonicalInput(
 
 /**
  * Líneas EFECTIVAS de la cotización (lo que el servidor decidió cobrar), en orden de índice: producto, cantidad, precio,
- * extras (por opción), descuento y promoción. Cambia si cambia cualquier importe de una línea aunque el total no cambie.
+ * descuento y promoción. Cambia si cambia cualquier importe de una línea aunque el total no cambie.
  */
 export function canonicalLines(lines: readonly CheckoutQuoteLineDto[]): unknown {
   return [...lines]
     .sort((a, b) => a.index - b.index)
-    .map((l) => [
-      l.productId.toLowerCase(),
-      l.quantity,
-      l.unitPrice,
-      l.extrasPerUnit,
-      l.discount,
-      l.promotionId,
-      l.modifiers.map((m) => [m.groupId.toLowerCase(), m.optionId.toLowerCase(), m.extraPrice]),
-    ]);
+    .map((l) => [l.productId.toLowerCase(), l.quantity, l.unitPrice, l.discount, l.promotionId]);
 }

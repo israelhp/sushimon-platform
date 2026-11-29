@@ -327,10 +327,6 @@ describe.skipIf(!url || !ready)('Pagos en efectivo contra PostgreSQL real (F24)'
         try {
           await c.query("SET LOCAL app.allow_order_cleanup = 'on'");
           await c.query("SET LOCAL app.allow_audit_cleanup = 'on'");
-          await c.query(
-            'DELETE FROM app.order_item_modifiers WHERE order_item_id IN (SELECT id FROM app.order_items WHERE order_id = ANY($1::uuid[]))',
-            [ids],
-          );
           for (const t of [
             'order_access_tokens',
             'order_idempotency_keys',
@@ -377,7 +373,6 @@ describe.skipIf(!url || !ready)('Pagos en efectivo contra PostgreSQL real (F24)'
     deliveryProvider: null,
     notes: null,
     subtotal: '185.00',
-    extrasTotal: '0.00',
     discountTotal: '0.00',
     deliveryFee: '0.00',
     total: '185.00',
@@ -390,9 +385,7 @@ describe.skipIf(!url || !ready)('Pagos en efectivo contra PostgreSQL real (F24)'
         productName: 'Prod',
         quantity: 1,
         unitPrice: '185.00',
-        extrasPerUnit: '0.00',
         lineDiscount: '0.00',
-        modifiers: [],
       },
     ],
     promotions: [],

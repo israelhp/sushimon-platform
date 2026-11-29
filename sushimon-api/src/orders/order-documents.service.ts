@@ -7,7 +7,6 @@ import {
 } from '../branch-schedule/branch-availability.port.js';
 import { CLOCK, type Clock } from '../branch-schedule/clock.js';
 import type { DbGate } from '../common/concurrency/db-gate.js';
-import { ModifierSelectionService } from '../modifiers/modifier-selection.service.js';
 import { ProductsQueryService } from '../products/products-query.service.js';
 import { adminBranchNotFound } from './admin/order-admin-errors.js';
 import { displayNumberOf } from './order-mapper.js';
@@ -42,7 +41,6 @@ export class OrderDocumentsService {
   constructor(
     @Inject(OrderSourceRepository) private readonly repo: OrderSourceRepository,
     @Inject(BranchOffersService) private readonly offers: BranchOffersService,
-    @Inject(ModifierSelectionService) private readonly modifiers: ModifierSelectionService,
     @Inject(ProductsQueryService) private readonly products: ProductsQueryService,
     @Inject(BRANCH_AVAILABILITY_PORT) private readonly availability: BranchAvailabilityPort,
     @Inject(CLOCK) private readonly clock: Clock,
@@ -100,7 +98,7 @@ export class OrderDocumentsService {
   /**
    * Una sola adquisición del gate, en TRES pasos con como mucho 3 conexiones simultáneas cada uno:
    * 1) disponibilidad de la sucursal pedida (1) y, solo si es distinta a la del pedido, su nombre (1);
-   * 2) SOLO con la sucursal activa: `inspect` (2 en paralelo) y ofertas de modificadores (1);
+   * 2) SOLO con la sucursal activa: `inspect` (2 en paralelo);
    * 3) presentación de los productos ordenables (2 en paralelo).
    * Una sucursal DISTINTA inexistente o inactiva => el mismo 404 `BRANCH_NOT_FOUND` (no sirve para sondear sucursales); la
    * inactiva solo bloquea las líneas cuando es la ORIGINAL del pedido. Sentencias: típico 7, sucursal distinta 8 y peor caso
@@ -137,19 +135,14 @@ export class OrderDocumentsService {
       catalog = {
         branchActive: active,
         offers: new Map(),
-        groups: new Map(),
         presentation: new Map(),
       };
     } else {
-      const [offers, groups] = await Promise.all([
-        this.offers.inspect(requestedBranchId, productIds),
-        this.modifiers.findOffers(productIds),
-      ]);
+      const offers = await this.offers.inspect(requestedBranchId, productIds);
       const orderable = [...offers].filter(([, o]) => o.state === 'OK').map(([pid]) => pid);
       catalog = {
         branchActive: true,
         offers,
-        groups,
         presentation:
           orderable.length > 0 ? await this.products.findPresentationByIds(orderable) : new Map(),
       };

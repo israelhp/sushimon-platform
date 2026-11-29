@@ -7,7 +7,6 @@ import {
   B,
   checkoutHarness,
   coverageResult,
-  groupRow,
   HIDDEN,
   INACTIVE,
   local,
@@ -17,7 +16,6 @@ import {
   MUNI_MIXCO,
   mid,
   NOW,
-  optionRow,
   ownZone,
   P1,
   P2,
@@ -34,18 +32,6 @@ type H = ReturnType<typeof checkoutHarness>;
 const codeOf = (e: unknown) =>
   (((e as { getResponse?: () => unknown }).getResponse?.() ?? {}) as { code?: string }).code;
 const statusOf = (e: unknown) => (e as { getStatus?: () => number }).getStatus?.();
-
-/** Un grupo OBLIGATORIO de extras (mín. 1, máx. 2) con dos opciones activas en el producto indicado. */
-function seedExtras(h: H, productId: string, over: { min?: number; max?: number } = {}) {
-  const g = mid(1);
-  h.modifiersRepo.seedGroup(groupRow(g, { minSelect: over.min ?? 1, maxSelect: over.max ?? 2 }), [
-    optionRow(mid(11), g, { extraPrice: '5.00', sortOrder: 0 }),
-    optionRow(mid(12), g, { extraPrice: '2.50', sortOrder: 1 }),
-    optionRow(mid(13), g, { extraPrice: '1.00', sortOrder: 2, active: false }),
-  ]);
-  h.modifiersRepo.seedProduct(productId, [g]);
-  return { group: g, o1: mid(11), o2: mid(12), inactive: mid(13) };
-}
 
 describe('CheckoutQuoteService (F19)', () => {
   let h: H;
@@ -64,7 +50,6 @@ describe('CheckoutQuoteService (F19)', () => {
       expect(q).toMatchObject({
         currency: 'GTQ',
         subtotal: '170.00',
-        extrasTotal: '0.00',
         discountTotal: '0.00',
         deliveryFee: '0.00',
         total: '170.00',
@@ -100,9 +85,9 @@ describe('CheckoutQuoteService (F19)', () => {
           cart: {
             branchId: A,
             lines: [
-              { productId: P1, quantity: 3, selections: [] },
-              { productId: P2, quantity: 1, selections: [] },
-              { productId: P3, quantity: 7, selections: [] },
+              { productId: P1, quantity: 3 },
+              { productId: P2, quantity: 1 },
+              { productId: P3, quantity: 7 },
             ],
           },
         }),
@@ -124,8 +109,8 @@ describe('CheckoutQuoteService (F19)', () => {
           cart: {
             branchId: A,
             lines: [
-              { productId: P1, quantity: 1, selections: [] },
-              { productId, quantity: 1, selections: [] },
+              { productId: P1, quantity: 1 },
+              { productId, quantity: 1 },
             ],
           },
         }),
@@ -135,7 +120,6 @@ describe('CheckoutQuoteService (F19)', () => {
         unitPrice: null,
         lineSubtotal: null,
         lineTotal: null,
-        modifiers: [],
       });
       expect(q.total).toBeNull();
       expect(q.canProceed).toBe(false);
@@ -153,8 +137,8 @@ describe('CheckoutQuoteService (F19)', () => {
           cart: {
             branchId: A,
             lines: [
-              { productId: P2, quantity: 1, selections: [] },
-              { productId: P3, quantity: 1, selections: [] },
+              { productId: P2, quantity: 1 },
+              { productId: P3, quantity: 1 },
             ],
           },
         }),
@@ -163,14 +147,13 @@ describe('CheckoutQuoteService (F19)', () => {
       expect(q.total).toBeNull();
     });
 
-    it('precedencia: INACTIVE gana a UNAVAILABLE y a las violaciones de extras', async () => {
+    it('precedencia: INACTIVE gana a UNAVAILABLE', async () => {
       h.world.seedProduct({ ...(h.world.products.get(P2) as FakeProduct), active: false });
       h.world.seedRow(A, P2, { available: false });
-      seedExtras(h, P2);
       const q = await h.service.quote(
         undefined,
         h.body({
-          cart: { branchId: A, lines: [{ productId: P2, quantity: 1, selections: [] }] },
+          cart: { branchId: A, lines: [{ productId: P2, quantity: 1 }] },
         }),
       );
       expect(q.lines[0]?.status).toBe('INACTIVE');
@@ -184,124 +167,9 @@ describe('CheckoutQuoteService (F19)', () => {
       expect(a.total).toBe('180.00');
       const b = await h.service.quote(
         undefined,
-        h.body({ cart: { branchId: B, lines: [{ productId: P1, quantity: 1, selections: [] }] } }),
+        h.body({ cart: { branchId: B, lines: [{ productId: P1, quantity: 1 }] } }),
       );
       expect(b.lines[0]?.status).toBe('UNAVAILABLE');
-    });
-  });
-
-  describe('fila 3: extras', () => {
-    it('válidos: suman por unidad y se multiplican por la cantidad', async () => {
-      const x = seedExtras(h, P1);
-      const q = await h.service.quote(
-        undefined,
-        h.body({
-          cart: {
-            branchId: A,
-            lines: [
-              {
-                productId: P1,
-                quantity: 2,
-                selections: [
-                  { groupId: x.group, optionId: x.o1, quantity: 1 },
-                  { groupId: x.group, optionId: x.o2, quantity: 1 },
-                ],
-              },
-            ],
-          },
-        }),
-      );
-      expect(q.lines[0]).toMatchObject({
-        status: 'OK',
-        unitPrice: '85.00',
-        extrasPerUnit: '7.50',
-        lineSubtotal: '185.00', // (85 + 7.50) × 2
-      });
-      expect(q.lines[0]?.modifiers).toEqual([
-        { groupId: x.group, optionId: x.o1, extraPrice: '5.00' },
-        { groupId: x.group, optionId: x.o2, extraPrice: '2.50' },
-      ]);
-      expect(q.extrasTotal).toBe('15.00');
-      expect(q.subtotal).toBe('185.00');
-      expect(q.total).toBe('185.00');
-    });
-
-    it('obligatorio ausente => MODIFIER_INVALID', async () => {
-      seedExtras(h, P1);
-      const q = await h.service.quote(undefined, h.body());
-      expect(q.lines[0]?.status).toBe('MODIFIER_INVALID');
-      expect(q.blockers).toEqual([{ code: 'MODIFIER_INVALID', scope: 'LINE', lineIndex: 0 }]);
-    });
-
-    it('máximo superado, duplicado y grupo ajeno => MODIFIER_INVALID', async () => {
-      const x = seedExtras(h, P1, { min: 1, max: 1 });
-      const lineWith = (selections: { groupId: string; optionId: string; quantity: number }[]) =>
-        h.service.quote(
-          undefined,
-          h.body({ cart: { branchId: A, lines: [{ productId: P1, quantity: 1, selections }] } }),
-        );
-      const tooMany = await lineWith([
-        { groupId: x.group, optionId: x.o1, quantity: 1 },
-        { groupId: x.group, optionId: x.o2, quantity: 1 },
-      ]);
-      expect(tooMany.lines[0]?.status).toBe('MODIFIER_INVALID');
-      const duplicated = await lineWith([
-        { groupId: x.group, optionId: x.o1, quantity: 1 },
-        { groupId: x.group, optionId: x.o1, quantity: 1 },
-      ]);
-      expect(duplicated.lines[0]?.status).toBe('MODIFIER_INVALID');
-      const foreign = await lineWith([{ groupId: mid(99), optionId: x.o1, quantity: 1 }]);
-      expect(foreign.lines[0]?.status).toBe('MODIFIER_INVALID');
-    });
-
-    it('opción inactiva u opción que no es del grupo => OPTION_UNAVAILABLE', async () => {
-      const x = seedExtras(h, P1);
-      const q1 = await h.service.quote(
-        undefined,
-        h.body({
-          cart: {
-            branchId: A,
-            lines: [
-              {
-                productId: P1,
-                quantity: 1,
-                selections: [{ groupId: x.group, optionId: x.inactive, quantity: 1 }],
-              },
-            ],
-          },
-        }),
-      );
-      expect(q1.lines[0]?.status).toBe('OPTION_UNAVAILABLE');
-      const q2 = await h.service.quote(
-        undefined,
-        h.body({
-          cart: {
-            branchId: A,
-            lines: [
-              {
-                productId: P1,
-                quantity: 1,
-                selections: [{ groupId: x.group, optionId: mid(77), quantity: 1 }],
-              },
-            ],
-          },
-        }),
-      );
-      expect(q2.lines[0]?.status).toBe('OPTION_UNAVAILABLE');
-      expect(q2.blockers).toEqual([{ code: 'OPTION_UNAVAILABLE', scope: 'LINE', lineIndex: 0 }]);
-    });
-
-    it('más de 10 grupos en una línea => MODIFIER_INVALID (no 5xx)', async () => {
-      const selections = Array.from({ length: 11 }, (_, i) => ({
-        groupId: mid(200 + i),
-        optionId: mid(300 + i),
-        quantity: 1,
-      }));
-      const q = await h.service.quote(
-        undefined,
-        h.body({ cart: { branchId: A, lines: [{ productId: P1, quantity: 1, selections }] } }),
-      );
-      expect(q.lines[0]?.status).toBe('MODIFIER_INVALID');
     });
   });
 
@@ -627,7 +495,7 @@ describe('CheckoutQuoteService (F19)', () => {
       h.repo.seed({ kind: 'PERCENT', value: '50.00' });
       const q = await h.service.quote(
         undefined,
-        h.body({ cart: { branchId: A, lines: [{ productId: P2, quantity: 1, selections: [] }] } }),
+        h.body({ cart: { branchId: A, lines: [{ productId: P2, quantity: 1 }] } }),
       );
       expect(q.lines[0]?.discount).toBe('0.50'); // 49.5 -> 50
       expect(q.total).toBe('0.49');
@@ -642,34 +510,6 @@ describe('CheckoutQuoteService (F19)', () => {
       fixed.repo.seed({ kind: 'FIXED_AMOUNT', value: '10.00' });
       const q2 = await fixed.service.quote(undefined, fixed.body());
       expect(q2.lines[0]?.discount).toBe('20.00'); // 10.00 × 2
-    });
-
-    it('los extras NO se descuentan', async () => {
-      const x = seedExtras(h, P1);
-      h.repo.seed({ kind: 'PERCENT', value: '10.00' });
-      const q = await h.service.quote(
-        undefined,
-        h.body({
-          cart: {
-            branchId: A,
-            lines: [
-              {
-                productId: P1,
-                quantity: 2,
-                selections: [{ groupId: x.group, optionId: x.o1, quantity: 1 }],
-              },
-            ],
-          },
-        }),
-      );
-      expect(q.lines[0]).toMatchObject({
-        lineSubtotal: '180.00', // (85 + 5) × 2
-        discount: '17.00', // 10 % de 170 (sin extras)
-        lineTotal: '163.00',
-      });
-      expect(q.discountTotal).toBe('17.00');
-      expect(q.subtotal).toBe('180.00');
-      expect(q.total).toBe('163.00');
     });
 
     it('fila 13: happy hour vigente / fuera de horario / vencido, con reloj inyectado', async () => {
@@ -842,12 +682,10 @@ describe('CheckoutQuoteService (F19)', () => {
   });
 
   describe('fila 22: sin N+1', () => {
-    it('30 líneas con selecciones: lecturas constantes (<= presupuesto), una consulta por lote', async () => {
-      const x = seedExtras(h, P1);
+    it('30 líneas: lecturas constantes (<= presupuesto), una consulta por lote', async () => {
       const lines = Array.from({ length: 30 }, (_, i) => ({
         productId: [P1, P2, P3][i % 3] as string,
         quantity: 1 + (i % 3),
-        selections: i % 3 === 0 ? [{ groupId: x.group, optionId: x.o1, quantity: 1 as const }] : [],
       }));
       h.repo.seed({ kind: 'PERCENT', value: '10.00' });
       const q = await h.service.quote(
@@ -861,8 +699,6 @@ describe('CheckoutQuoteService (F19)', () => {
       expect(q.lines).toHaveLength(30);
       expect(h.world.count('resolveMany')).toBe(1);
       expect(h.visibleCalls.n).toBe(1);
-      expect(h.modifiersRepo.count('findOffersMany')).toBe(1);
-      expect(h.modifiersRepo.count('findOffer')).toBe(0);
       expect(h.repo.calls.filter((c) => c === 'findCandidates')).toHaveLength(1);
       expect(h.availability.canAcceptOrderNow).toHaveBeenCalledTimes(1);
       expect(h.coverage.check).toHaveBeenCalledTimes(1);
@@ -914,8 +750,8 @@ describe('CheckoutQuoteService (F19)', () => {
     });
 
     it('la huella no depende del orden de las líneas ni del formato del cupón, pero sí de la entrada', async () => {
-      const l1 = { productId: P1, quantity: 1, selections: [] };
-      const l2 = { productId: P2, quantity: 2, selections: [] };
+      const l1 = { productId: P1, quantity: 1 };
+      const l2 = { productId: P2, quantity: 2 };
       const hashOf = async (lines: (typeof l1)[], extra: object = {}) => {
         const q = await h.service.quote(
           undefined,
@@ -934,20 +770,10 @@ describe('CheckoutQuoteService (F19)', () => {
   });
 
   describe('fila 1: topes de entrada', () => {
-    const lineOf = (quantity: number, selections = 0) => ({
-      productId: P1,
-      quantity,
-      selections: Array.from({ length: selections }, (_, i) => ({
-        groupId: mid(i),
-        optionId: mid(i + 1000),
-        quantity: 1 as const,
-      })),
-    });
+    const lineOf = (quantity: number) => ({ productId: P1, quantity });
     it.each([
       ['31 líneas', Array.from({ length: 31 }, () => lineOf(1))],
       ['201 unidades', Array.from({ length: 3 }, () => lineOf(67))],
-      ['31 selecciones en una línea', [lineOf(1, 31)]],
-      ['301 selecciones en total', Array.from({ length: 11 }, () => lineOf(1, 28))],
     ])('%s => 400 QUOTE_LIMITS_EXCEEDED sin consultar la BD', async (_name, lines) => {
       const e = await h.service
         .quote(undefined, h.body({ cart: { branchId: A, lines } }))

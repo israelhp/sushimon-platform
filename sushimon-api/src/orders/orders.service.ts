@@ -144,7 +144,7 @@ export class OrdersService {
     // interbloqueo). Como el resto del trabajo cabe en UNA sección más, un 503 `ORDERS_BUSY` pierde como mucho una cola.
     const guarded = await this.quoteGuard.check(principal, body, body.quoteToken);
 
-    // Sección 2 del gate (una sola adquisición): nombres de snapshot por lote (3 consultas), armado del pedido con los
+    // Sección 2 del gate (una sola adquisición): nombres de snapshot por lote (2 consultas), armado del pedido con los
     // importes de la RECOTIZACIÓN y transacción corta que SOLO escribe.
     const issued = customerId === null ? issueGuestToken(now) : null;
     let outcome;
@@ -153,9 +153,6 @@ export class OrdersService {
       ({ outcome, order } = await this.gate.run(async () => {
         const names = await this.snapshots.read({
           productIds: [...new Set(guarded.quote.lines.map((l) => l.productId))],
-          modifierIds: [
-            ...new Set(guarded.quote.lines.flatMap((l) => l.modifiers.map((m) => m.optionId))),
-          ],
           promotionIds: [
             ...new Set(
               guarded.quote.lines.flatMap((l) => (l.promotionId === null ? [] : [l.promotionId])),
@@ -347,7 +344,7 @@ export class OrdersService {
     const lines = quote.lines.map((l, i) => {
       const productName = names.products.get(l.productId);
       if (productName === undefined) throw changed(); // el producto dejó de existir entre medias
-      if (l.unitPrice === null || l.extrasPerUnit === null || l.discount === null) {
+      if (l.unitPrice === null || l.discount === null) {
         throw new Error('línea sin importes en una cotización que puede continuar');
       }
       const discount = decimalToCents(l.discount);
@@ -361,13 +358,7 @@ export class OrdersService {
         productName,
         quantity: l.quantity,
         unitPrice: l.unitPrice,
-        extrasPerUnit: l.extrasPerUnit,
         lineDiscount: l.discount,
-        modifiers: l.modifiers.map((m) => {
-          const modifierName = names.modifiers.get(m.optionId);
-          if (modifierName === undefined) throw changed();
-          return { modifierId: m.optionId, modifierName, unitExtraPrice: m.extraPrice };
-        }),
       };
     });
     const promotions = [...promotionCents].map(([promotionId, cents]) => {
@@ -415,7 +406,6 @@ export class OrdersService {
       deliveryProvider: 'OWN',
       notes: input.notes,
       subtotal: quote.subtotal,
-      extrasTotal: quote.extrasTotal,
       discountTotal: quote.discountTotal,
       deliveryFee: fee,
       total,

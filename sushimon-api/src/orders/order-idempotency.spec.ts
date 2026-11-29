@@ -20,8 +20,8 @@ const input = (over: Partial<CanonicalOrderBodyInput['body']> = {}): CanonicalOr
     cart: {
       branchId: U.toUpperCase(),
       lines: [
-        { productId: V, quantity: 1, selections: [] },
-        { productId: U, quantity: 2, selections: [] },
+        { productId: V, quantity: 1 },
+        { productId: U, quantity: 2 },
       ],
     },
     fulfillment: { type: 'DELIVERY' as const, municipalityId: V },
@@ -92,8 +92,8 @@ describe('idempotencia de pedidos (F20)', () => {
         cart: {
           branchId: U,
           lines: [
-            { productId: U, quantity: 2, selections: [] },
-            { productId: V, quantity: 1, selections: [] },
+            { productId: U, quantity: 2 },
+            { productId: V, quantity: 1 },
           ],
         },
       });
@@ -101,10 +101,7 @@ describe('idempotencia de pedidos (F20)', () => {
     });
 
     it.each([
-      [
-        'cantidad',
-        { cart: { branchId: U, lines: [{ productId: V, quantity: 2, selections: [] }] } },
-      ],
+      ['cantidad', { cart: { branchId: U, lines: [{ productId: V, quantity: 2 }] } }],
       ['cupón', { couponCode: 'X' }],
       ['modalidad', { fulfillment: { type: 'DELIVERY' as const, municipalityId: U } }],
     ])('cambia si cambia %s', (_n, over) => {

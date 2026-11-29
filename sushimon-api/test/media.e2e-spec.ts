@@ -3,7 +3,6 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { FakeMediaRepo } from './support/fake-media-repo.js';
-import { FakeModifiersRepo } from './support/fake-modifiers-repo.js';
 import { FakeProductsRepo } from './support/fake-products-repo.js';
 import { JPEG_HEAD, pngBytes, sha256Hex } from './support/media-harness.js';
 import { CAT, pid, productRow, seedCategories } from './support/products-harness.js';
@@ -138,7 +137,6 @@ describe('Medios en R2 (e2e)', () => {
     const { PrismaService } = await import('../src/database/prisma.service.js');
     const { JWKS_RESOLVER } = await import('../src/auth/jwt-verifier.service.js');
     const { ProductsRepository } = await import('../src/products/products.repository.js');
-    const { ModifiersRepository } = await import('../src/modifiers/modifiers.repository.js');
     const { MediaRepository } = await import('../src/media/media.repository.js');
     const { MEDIA_STORAGE_PORT } = await import('../src/media/media-storage.port.js');
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
@@ -148,8 +146,6 @@ describe('Medios en R2 (e2e)', () => {
       .useValue(keys.jwks)
       .overrideProvider(ProductsRepository)
       .useValue(products)
-      .overrideProvider(ModifiersRepository)
-      .useValue(new FakeModifiersRepo())
       .overrideProvider(MediaRepository)
       .useValue(media)
       .compile();
