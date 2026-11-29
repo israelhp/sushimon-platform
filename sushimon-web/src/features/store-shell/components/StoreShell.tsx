@@ -4,6 +4,7 @@ import dynamic from 'next/dynamic';
 import { usePathname } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import type { ReactNode } from 'react';
+import { MoniBackdrop } from '@/components/art/MoniBackdrop';
 import { cn } from '@/lib/cn';
 import { ProductSheetProvider, useProductSheet } from '@/features/catalog/product-sheet-context';
 import { FavoritesProvider } from '@/features/favorites/favorites-provider';
@@ -66,7 +67,7 @@ export function StoreShell({ children }: { children: ReactNode }) {
         <FavoritesProvider>
           <div
             className={cn(
-              'flex min-h-dvh flex-1 flex-col overflow-x-clip lg:pb-0',
+              'isolate flex min-h-dvh flex-1 flex-col overflow-x-clip lg:pb-0',
               !isCheckout && 'pb-[calc(60px+env(safe-area-inset-bottom))]',
             )}
           >
@@ -79,8 +80,9 @@ export function StoreShell({ children }: { children: ReactNode }) {
             <StoreHeader />
             <main
               id="contenido"
-              className={cn('flex-1', !isCheckout && !isMenu && 'pb-16 md:pb-24')}
+              className={cn('relative flex-1', !isCheckout && !isMenu && 'pb-16 md:pb-24')}
             >
+              {isCheckout ? null : <MoniBackdrop />}
               {children}
             </main>
             {isCheckout ? null : <StoreFooter />}

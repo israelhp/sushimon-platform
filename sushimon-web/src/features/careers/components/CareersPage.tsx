@@ -4,6 +4,7 @@ import { CircleCheck, FileCheck, FileUp, LoaderCircle, Sparkles } from 'lucide-r
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { useRef, useState, type FormEvent } from 'react';
+import { Moni } from '@/components/art/Moni';
 import { SimulationBadge } from '@/components/ui/SimulationBadge';
 import { useToast } from '@/components/ui/Toast';
 import { cn } from '@/lib/cn';
@@ -155,6 +156,10 @@ export function CareersPage() {
         >
           仲間
         </span>
+        <Moni
+          pose="standing"
+          className="pointer-events-none absolute bottom-0 right-[max(1rem,calc((100%_-_1200px)/2))] hidden h-[115%] max-h-[480px] w-auto md:block"
+        />
         <div className="wrap relative">
           <p className="eyebrow text-accent">
             {t('eyebrow')}{' '}

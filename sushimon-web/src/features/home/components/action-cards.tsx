@@ -11,6 +11,7 @@ import {
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import type { ReactNode } from 'react';
+import { Moni, type MoniPose } from '@/components/art/Moni';
 import { cn } from '@/lib/cn';
 import { useOrderMode } from '@/features/order-mode/order-mode-context';
 import { STORE_ROUTES } from '@/features/store-shell/nav';
@@ -34,6 +35,8 @@ function CardBody({
   sub,
   subClass,
   nowrap,
+  moni,
+  moniClass,
 }: {
   icon: ReactNode;
   iconClass: string;
@@ -41,9 +44,21 @@ function CardBody({
   sub: string;
   subClass?: string;
   nowrap?: boolean;
+  /** Moni decorativa asomando por el borde derecho de la tarjeta (solo pantallas anchas, ver `moniClass`). */
+  moni?: MoniPose;
+  moniClass?: string;
 }) {
   return (
     <>
+      {moni ? (
+        <Moni
+          pose={moni}
+          className={cn(
+            'pointer-events-none absolute bottom-0 hidden h-[165%] w-auto translate-y-[14%]',
+            moniClass,
+          )}
+        />
+      ) : null}
       <span className={cn(ICON_BOX, iconClass)}>{icon}</span>
       <span className="min-w-0 sm:flex-1">
         <strong className={cn(TITLE, nowrap && 'whitespace-nowrap')}>{title}</strong>
@@ -72,9 +87,11 @@ export function ActionCards() {
         <button
           type="button"
           onClick={() => orderSheet.open()}
-          className={cn(CARD, 'col-span-2 bg-primary text-onprimary')}
+          className={cn(CARD, 'col-span-2 overflow-hidden bg-primary text-onprimary')}
         >
           <CardBody
+            moni="ramen"
+            moniClass="right-24 md:block"
             nowrap
             icon={<ShoppingBag className="h-5 w-5 sm:h-7 sm:w-7" aria-hidden="true" />}
             iconClass="bg-white/20"
@@ -83,16 +100,20 @@ export function ActionCards() {
             subClass="text-white dark:text-[rgb(var(--on-band-amber))]"
           />
         </button>
-        <Link href={STORE_ROUTES.track} className={cn(CARD, OUTLINE)}>
+        <Link href={STORE_ROUTES.track} className={cn(CARD, OUTLINE, 'overflow-hidden')}>
           <CardBody
+            moni="cheeks"
+            moniClass="right-16 xl:block"
             icon={<PackageSearch className="h-5 w-5 sm:h-7 sm:w-7" aria-hidden="true" />}
             iconClass="bg-primary text-onprimary"
             title={t('home.trackTitle')}
             sub={t('home.trackSub')}
           />
         </Link>
-        <Link href={STORE_ROUTES.incidents} className={cn(CARD, OUTLINE)}>
+        <Link href={STORE_ROUTES.incidents} className={cn(CARD, OUTLINE, 'overflow-hidden')}>
           <CardBody
+            moni="stop"
+            moniClass="right-16 xl:block"
             icon={<LifeBuoy className="h-5 w-5 sm:h-7 sm:w-7" aria-hidden="true" />}
             iconClass="bg-secondary text-onsecondary"
             title={t('home.helpTitle')}

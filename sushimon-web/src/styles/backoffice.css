@@ -3318,6 +3318,19 @@
     padding: 40px;
     overflow: hidden;
   }
+  [data-zone='bo'] .auth-moni {
+    position: absolute;
+    right: 40px;
+    top: 24px;
+    height: min(34%, 300px);
+    width: auto;
+    pointer-events: none;
+    z-index: 0;
+  }
+  [data-zone='bo'] .auth-brand > :not(.auth-moni) {
+    position: relative;
+    z-index: 1;
+  }
   [data-zone='bo'] .auth-logo {
     align-self: flex-start;
     background: var(--bo-white);
@@ -3326,7 +3339,7 @@
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
     color: var(--bo-red);
   }
-  [data-zone='bo'] .auth-logo svg {
+  [data-zone='bo'] .auth-logo img {
     height: 38px;
     width: auto;
     display: block;

@@ -103,7 +103,12 @@ export function MenuSearchResults({
 
   if (products.length === 0) {
     return (
-      <EmptyState compact title={t('searchEmptyTitle', { q })} description={t('searchEmptySub')} />
+      <EmptyState
+        compact
+        moni="aside"
+        title={t('searchEmptyTitle', { q })}
+        description={t('searchEmptySub')}
+      />
     );
   }
   const moreInfo = isFetchNextPageError ? searchErrorInfo(search.error, t) : null;

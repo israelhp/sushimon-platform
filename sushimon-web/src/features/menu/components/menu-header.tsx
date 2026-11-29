@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { FoodArt } from '@/components/art/FoodArt';
+import { Moni } from '@/components/art/Moni';
 import { cn } from '@/lib/cn';
 import type { PublicCategory } from '@/lib/data-access/models';
 import { useCategoryLabel } from '../category-label';
@@ -26,8 +27,12 @@ export function MenuHeader({ tree, active }: { tree: readonly PublicCategory[]; 
     })),
   ];
   return (
-    <div className="seigaiha seigaiha-ink sticky top-[calc(64px+env(safe-area-inset-top))] z-30 flex h-[136px] items-center sm:h-[160px] md:top-[72px] lg:h-[184px]">
-      <div className="wrap">
+    <div className="seigaiha seigaiha-ink sticky top-[calc(64px+env(safe-area-inset-top))] z-30 flex h-[136px] items-center overflow-hidden sm:h-[160px] md:top-[72px] lg:h-[184px]">
+      <Moni
+        pose="ramen"
+        className="pointer-events-none absolute bottom-0 right-[max(1rem,calc((100%_-_1200px)/2))] z-0 hidden h-[190px] w-auto translate-y-[8%] lg:block xl:h-[215px]"
+      />
+      <div className="wrap relative z-10">
         <h1 className="disp mb-2.5 text-[clamp(30px,6.5vw,56px)] text-white sm:mb-3">
           {t('menu.title')}{' '}
           <span

@@ -3,6 +3,7 @@
 import { Navigation, MapPin } from 'lucide-react';
 import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
+import { Moni } from '@/components/art/Moni';
 import { Logo } from '@/components/brand/Logo';
 import { Button } from '@/components/ui/Button';
 import { Skeleton } from '@/components/ui/Skeleton';
@@ -105,12 +106,10 @@ export function StoreFooter() {
 
   return (
     <footer className="relative mt-auto overflow-hidden bg-deep pb-7 pt-14 text-ondeep">
-      <span
-        className="pointer-events-none absolute -bottom-10 -right-4 font-jp text-[150px] leading-none text-ondeep/[0.05] sm:text-[240px]"
-        aria-hidden="true"
-      >
-        寿司
-      </span>
+      <Moni
+        pose="burgerWide"
+        className="pointer-events-none absolute bottom-[68px] right-[max(1rem,calc((100%_-_1200px)/2))] hidden h-[230px] w-auto sm:block lg:h-[255px]"
+      />
       <div className="wrap relative">
         <div className="grid grid-cols-2 gap-x-6 gap-y-8 lg:grid-cols-[1.4fr_1fr_1fr_1fr]">
           <div className="col-span-2 lg:col-span-1">

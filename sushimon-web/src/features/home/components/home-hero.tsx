@@ -1,7 +1,7 @@
 'use client';
 
 import { useTranslations } from 'next-intl';
-import { FoodArt } from '@/components/art/FoodArt';
+import { Moni } from '@/components/art/Moni';
 import { cn } from '@/lib/cn';
 import { useDemoSession } from '@/features/session/demo-session';
 import { firstNameOf } from '@/features/store-shell/components/Avatar';
@@ -17,8 +17,14 @@ export function HomeHero() {
   const signedIn = !!customer;
 
   return (
-    <section className="seigaiha seigaiha-coral relative flex h-[136px] items-center overflow-hidden sm:h-[160px] lg:h-[184px]">
-      <div className="wrap flex items-center justify-between gap-3">
+    <section className="seigaiha seigaiha-coral relative flex h-[136px] items-center overflow-hidden sm:h-[160px] lg:h-[224px]">
+      {/* Moni pegada al borde inferior de la banda (hijo directo de la sección, no del contenedor del texto). */}
+      <Moni
+        pose="chopsticks"
+        priority
+        className="pointer-events-none absolute -bottom-px right-[max(0.5rem,calc((100%_-_1200px)/2))] z-0 h-[128px] w-auto sm:h-[190px] lg:h-[270px]"
+      />
+      <div className="wrap relative z-10 flex items-center justify-between gap-3">
         <div className="relative z-10 min-w-0">
           <p
             className="font-jp text-[12px] tracking-[0.3em] text-white/85 sm:text-[13px]"
@@ -55,20 +61,6 @@ export function HomeHero() {
             </button>
           ) : null}
         </div>
-        <span
-          className="relative h-[104px] w-[104px] flex-none max-[379px]:h-[84px] max-[379px]:w-[84px] sm:h-[136px] sm:w-[136px] lg:h-[152px] lg:w-[152px]"
-          aria-hidden="true"
-        >
-          <span className="absolute bottom-0 right-0 flex h-[82px] w-[82px] items-center justify-center rounded-full bg-white shadow-pop max-[379px]:h-[66px] max-[379px]:w-[66px] sm:h-[108px] sm:w-[108px] lg:h-[120px] lg:w-[120px]">
-            <FoodArt kind="roll" className="w-[78%]" />
-          </span>
-          <span className="hanko absolute left-0 top-0 h-12 w-12 rotate-[-8deg] text-[15px] sm:h-16 sm:w-16 sm:text-[20px]">
-            <span className="flex flex-col items-center leading-[1.05]">
-              <span>寿</span>
-              <span>司</span>
-            </span>
-          </span>
-        </span>
       </div>
     </section>
   );

@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
 import { useEffect, useRef, useState } from 'react';
-import { FoodArt } from '@/components/art/FoodArt';
+import { Moni } from '@/components/art/Moni';
 import { useToast } from '@/components/ui/Toast';
 import { cn } from '@/lib/cn';
 import type { DraftOrder, OrderCreated } from '@/lib/data-access/models';
@@ -362,9 +362,7 @@ export function CheckoutFlow() {
     return (
       <div className="wrap py-16">
         <div className="mx-auto flex max-w-[560px] flex-col items-center gap-4 rounded-3xl border border-dashed border-line bg-surface px-6 py-12 text-center">
-          <span className="tile-cream inline-flex rounded-full p-4">
-            <FoodArt kind="roll" className="h-[96px] w-[96px]" />
-          </span>
+          <Moni pose="burger" className="h-[240px] w-auto" />
           <h1 className="disp text-[30px]">{t('checkout.emptyTitle')}</h1>
           <p className="m-0 text-muted">{t('checkout.emptySub')}</p>
           <Link href={STORE_ROUTES.menu} className="btn btn-primary">

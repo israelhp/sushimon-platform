@@ -1,6 +1,7 @@
 import { ArrowRight, Briefcase, ChevronRight } from 'lucide-react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
+import { Moni } from '@/components/art/Moni';
 import { STORE_ROUTES } from '@/features/store-shell/nav';
 
 /** Banda "Trabaja con nosotros" (seigaiha azul, sello hanko). Componente de servidor: solo texto y un enlace. */
@@ -12,12 +13,10 @@ export function JobsBanner() {
         href={STORE_ROUTES.careers}
         className="seigaiha seigaiha-sky group relative flex items-center gap-4 overflow-hidden rounded-3xl p-5 text-white no-underline shadow-card transition hover:-translate-y-0.5 hover:shadow-lift sm:gap-6 sm:p-7"
       >
-        <span
-          className="pointer-events-none absolute -right-3 -top-6 font-jp text-[110px] leading-none text-white/[0.08] sm:text-[150px]"
-          aria-hidden="true"
-        >
-          仲間
-        </span>
+        <Moni
+          pose="burger"
+          className="pointer-events-none absolute bottom-0 right-[190px] hidden h-[135%] w-auto translate-y-[8%] lg:block"
+        />
         <span className="hanko relative h-14 w-14 flex-none sm:h-16 sm:w-16" aria-hidden="true">
           <Briefcase className="h-7 w-7" />
         </span>
