@@ -270,7 +270,7 @@ describe.skipIf(!url || !ready)('Banners simplificados (F16, 0023) contra Postgr
     const renamed = await admin.update(staff, b.id, { expectedVersion: 2, imageAlt: 'Nuevo alt' });
     expect(renamed).toMatchObject({ version: 3, imageAlt: 'Nuevo alt', active: false });
     const audited = await raw<{ action: string; new_values: unknown }>(
-      `SELECT action, new_values FROM app.audit_events WHERE entity_id = $1 ORDER BY occurred_at, action`,
+      `SELECT action, new_values FROM app.audit_events WHERE entity_id = $1 ORDER BY created_at, action`,
       [b.id],
     );
     expect(audited.map((a) => a.action).sort()).toEqual([
