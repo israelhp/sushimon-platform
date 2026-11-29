@@ -5,7 +5,7 @@ import { withShortcuts } from '@/lib/data-access/types';
 import { quoteCheckout } from './checkout';
 
 const body = {
-  cart: { branchId: 'b', lines: [{ productId: 'p', quantity: 1, selections: [] }] },
+  cart: { branchId: 'b', lines: [{ productId: 'p', quantity: 1 }] },
   fulfillment: { type: 'DELIVERY' as const, municipalityId: 'm1', zone: null },
 };
 

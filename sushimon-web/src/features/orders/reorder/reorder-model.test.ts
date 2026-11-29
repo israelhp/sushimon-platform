@@ -36,17 +36,15 @@ function available(
       productName: `P${n}`,
       quantity,
       unitPrice: '10.00',
-      extrasPerUnit: '0.00',
-      modifiers: [],
       notes: null,
     },
-    current: { unitPrice: '10.00', extrasPerUnit: '0.00' },
+    current: { unitPrice: '10.00' },
     issues: [],
     candidate: {
-      line: { productId: ID(100 + n), quantity, selections: [] },
+      line: { productId: ID(100 + n), quantity },
       slug: `p-${n}`,
       note: null,
-      display: { name: `P${n}`, imageUrl: null, unitPrice: '10.00', options: [] },
+      display: { name: `P${n}`, imageUrl: null, unitPrice: '10.00' },
     },
     ...over,
   };
@@ -76,7 +74,6 @@ function preview(lines: OrderReorderLine[], branchId = BRANCH): OrderReorderPrev
     summary: {
       lines: lines.length,
       available: 0,
-      needsConfiguration: 0,
       unavailable: 0,
       priceChanged: 0,
       units: 0,
@@ -111,8 +108,7 @@ const cartInput = (n: number, branchId = BRANCH, quantity = 1): AddToCartInput =
   slug: `p-${n}`,
   branchId,
   quantity,
-  selections: [],
-  display: { name: `P${n}`, imageUrl: null, unitCents: 1000, options: [] },
+  display: { name: `P${n}`, imageUrl: null, unitCents: 1000 },
 });
 
 describe('F23 · combinar con el carrito F18', () => {
@@ -166,14 +162,12 @@ describe('F23 · combinar con el carrito F18', () => {
 });
 
 describe('F23 · aplicar al carrito', () => {
-  it('añade SOLO las AVAILABLE; NEEDS_CONFIGURATION y UNAVAILABLE nunca entran', () => {
-    const needs = available(2, 1, { status: 'NEEDS_CONFIGURATION' });
+  it('añade SOLO las AVAILABLE; las UNAVAILABLE nunca entran', () => {
     const gone = available(3, 1, { status: 'UNAVAILABLE', candidate: null });
-    const p = preview([available(1, 2), needs, gone]);
+    const p = preview([available(1, 2), gone]);
     expect(addableLines(p).map((l) => l.lineNo)).toEqual([1]);
     expect(groupLines(p)).toMatchObject({
       available: [{ lineNo: 1 }],
-      needsConfiguration: [{ lineNo: 2 }],
       unavailable: [{ lineNo: 3 }],
     });
     const cart = fakeCart();
@@ -227,18 +221,8 @@ describe('F23 · aplicar al carrito', () => {
     expect(cart.state.lines).toHaveLength(0);
   });
 
-  it('la línea del carrito trae ids, selecciones y presentación de la candidata (sin precios del pedido original)', () => {
+  it('la línea del carrito trae ids y presentación de la candidata (sin precios del pedido original)', () => {
     const line = available(1, 2);
-    line.candidate!.line.selections = [{ groupId: ID(7), optionId: ID(8), quantity: 1 }];
-    line.candidate!.display.options = [
-      {
-        groupId: ID(7),
-        optionId: ID(8),
-        groupName: 'Extras',
-        optionName: 'Queso',
-        extraPrice: '5.00',
-      },
-    ];
     line.candidate!.note = 'Sin ajonjolí';
     const input = toAddInput(line, BRANCH);
     expect(input).toMatchObject({
@@ -247,8 +231,7 @@ describe('F23 · aplicar al carrito', () => {
       branchId: BRANCH,
       quantity: 2,
       note: 'Sin ajonjolí',
-      selections: [{ groupId: ID(7), optionId: ID(8), quantity: 1 }],
-      display: { name: 'P1', unitCents: 1000, options: [{ extraCents: 500, optionName: 'Queso' }] },
+      display: { name: 'P1', unitCents: 1000 },
     });
     line.candidate!.display.unitPrice = 'abc';
     expect(toAddInput(line, BRANCH)).toBeNull();

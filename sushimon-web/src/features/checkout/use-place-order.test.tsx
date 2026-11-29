@@ -29,7 +29,7 @@ const intent: OrderIntent = {
   quote: {
     cart: {
       branchId: 'sucursal-1',
-      lines: [{ productId: 'dumplings', quantity: 1, selections: [] }],
+      lines: [{ productId: 'dumplings', quantity: 1 }],
     },
     fulfillment: { type: 'DELIVERY', municipalityId: 'm1', zone: null },
     couponCode: '',

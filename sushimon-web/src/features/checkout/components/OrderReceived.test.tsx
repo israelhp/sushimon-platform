@@ -27,7 +27,7 @@ async function place(
   const h = createHarness();
   const cart = {
     branchId: 'sucursal-1',
-    lines: [{ productId: 'dumplings', quantity: 2, selections: [] }],
+    lines: [{ productId: 'dumplings', quantity: 2 }],
   };
   const quote = await quoteCheckout(h.client, { cart, fulfillment });
   const created = await createOrder(

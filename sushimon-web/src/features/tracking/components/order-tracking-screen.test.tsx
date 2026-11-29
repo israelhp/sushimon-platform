@@ -25,7 +25,7 @@ async function place(over: Partial<OrderCreateRequest> = {}) {
   const h = createHarness();
   const cart = {
     branchId: 'sucursal-1',
-    lines: [{ productId: 'dumplings', quantity: 2, selections: [] }],
+    lines: [{ productId: 'dumplings', quantity: 2 }],
   };
   const fulfillment = {
     type: 'DELIVERY' as const,

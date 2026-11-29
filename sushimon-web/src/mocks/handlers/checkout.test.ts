@@ -14,15 +14,7 @@ const HOME: CheckoutQuoteRequest['fulfillment'] = {
   zone: 'Zona 10',
 };
 
-const line = (
-  productId: string,
-  quantity = 1,
-  selections: { groupId: string; optionId: string }[] = [],
-) => ({
-  productId,
-  quantity,
-  selections: selections.map((s) => ({ ...s, quantity: 1 })),
-});
+const line = (productId: string, quantity = 1) => ({ productId, quantity });
 const request = (
   lines = [line('dumplings')],
   fulfillment: CheckoutQuoteRequest['fulfillment'] = HOME,
@@ -76,50 +68,26 @@ describe('F19 mock · POST /v1/checkout/quote (SIMULADO, paridad de forma con el
     expect(e.status).toBe(400);
   });
 
-  it('extras: se suman por unidad y NO se descuentan; el total es la suma exacta de las líneas', async () => {
+  it('el total es la suma exacta de las líneas (centavos enteros)', async () => {
     const { client } = createHarness();
-    const q = await quoteCheckout(
-      client,
-      request([
-        line('california-roll', 2, [{ groupId: 'mgroup-extras', optionId: 'mopt-queso-crema' }]),
-      ]),
-    );
-    expect(q.lines[0]).toMatchObject({
-      unitPrice: '57.00',
-      extrasPerUnit: '5.00',
-      lineSubtotal: '124.00',
-    });
-    expect(q.extrasTotal).toBe('10.00');
-    expect(q.total).toBe('139.00');
+    const q = await quoteCheckout(client, request([line('california-roll', 2)]));
+    expect(q.lines[0]).toMatchObject({ unitPrice: '57.00', lineSubtotal: '114.00' });
+    expect(q.total).toBe('129.00');
   });
 
   it('estados de línea con la precedencia del contrato y total null si alguna no es comprable', async () => {
     const { client } = createHarness('product-unavailable');
     const q = await quoteCheckout(
       client,
-      request([
-        line('dumplings'),
-        line('platanito-roll'),
-        line('no-existe'),
-        line('california-roll', 1, [{ groupId: 'mgroup-extras', optionId: 'mopt-tempura-crunch' }]),
-        line('sushi-pizza'),
-      ]),
+      request([line('dumplings'), line('platanito-roll'), line('no-existe'), line('sushi-pizza')]),
     );
-    expect(q.lines.map((l) => l.status)).toEqual([
-      'OK',
-      'UNAVAILABLE',
-      'NOT_FOUND',
-      'OPTION_UNAVAILABLE',
-      'MODIFIER_INVALID',
-    ]);
+    expect(q.lines.map((l) => l.status)).toEqual(['OK', 'UNAVAILABLE', 'NOT_FOUND', 'OK']);
     expect(q.lines[1]).toMatchObject({ unitPrice: null, lineTotal: null });
     expect(q.total).toBeNull();
     expect(q.canProceed).toBe(false);
     expect(q.blockers.map((b) => [b.code, b.scope, b.lineIndex])).toEqual([
       ['UNAVAILABLE', 'LINE', 1],
       ['NOT_FOUND', 'LINE', 2],
-      ['OPTION_UNAVAILABLE', 'LINE', 3],
-      ['MODIFIER_INVALID', 'LINE', 4],
     ]);
   });
 

@@ -155,24 +155,10 @@ describe('checkout · paso 1 explica SIEMPRE el bloqueo (U2)', () => {
     );
   });
 
-  it('el resumen lista los extras de cada línea (solo lectura) y su «Editar» mide ≥ 44 px', async () => {
+  it('el resumen lista la nota de cada línea (solo lectura) y su «Editar» mide ≥ 44 px', async () => {
     const view = await renderStore(<CheckoutPage />, { branchId: 'sucursal-1' });
     await act(async () => {
-      view.api().cart.add(
-        cartInput('sushi-pizza', 1, '', {
-          unitCents: 7200,
-          selections: [{ groupId: 'mgroup-salsa', optionId: 'mopt-ponzu', quantity: 1 }],
-          options: [
-            {
-              groupId: 'mgroup-salsa',
-              optionId: 'mopt-ponzu',
-              groupName: 'Salsa',
-              optionName: 'Ponzu',
-              extraCents: 0,
-            },
-          ],
-        }),
-      );
+      view.api().cart.add(cartInput('sushi-pizza', 1, 'sin picante', { unitCents: 7200 }));
       view.api().mode.setMode({
         type: 'delivery',
         branchId: 'sucursal-1',
@@ -180,7 +166,6 @@ describe('checkout · paso 1 explica SIEMPRE el bloqueo (U2)', () => {
       });
     });
     const summary = (await screen.findAllByRole('region', { name: /Resumen/i }))[0]!;
-    expect(within(summary).getByText('+ Ponzu')).toBeInTheDocument();
     expect(within(summary).getByRole('button', { name: /Editar/ }).className).toContain(
       'min-h-[44px]',
     );

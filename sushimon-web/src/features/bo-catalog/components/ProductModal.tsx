@@ -37,7 +37,6 @@ import { useStagedImages } from '../staged-images';
 import { ProductMediaPanel } from './ProductMediaSection';
 import { StagedImagesSection } from './StagedImagesSection';
 import { ProductBranchesSection } from './ProductBranchesSection';
-import { ProductModifiersSection } from './ProductModifiersSection';
 
 interface ProductModalProps {
   /** Producto a editar; sin él, alta. */
@@ -399,7 +398,6 @@ export function ProductModal({ product, categories, onClose }: ProductModalProps
           <StagedImagesSection staged={staged} canWrite={canWriteMedia} disabled={pending} />
         )}
 
-        {current ? <ProductModifiersSection productId={current.id} /> : null}
         {current ? <ProductBranchesSection productId={current.id} /> : null}
 
         <label className="row gap8 span-2">

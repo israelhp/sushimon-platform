@@ -82,7 +82,7 @@ describe('ProductSheet', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: /^Agregar\s*Q159$/ }));
     expect(view.api().cart.lines).toMatchObject([
-      { productId: 'dumplings', quantity: 3, note: 'Sin ajonjolí', selections: [] },
+      { productId: 'dumplings', quantity: 3, note: 'Sin ajonjolí' },
     ]);
     expect(await screen.findByText('3 × Dumplings agregado a tu pedido')).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();

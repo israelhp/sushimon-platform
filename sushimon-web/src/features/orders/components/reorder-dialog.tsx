@@ -1,14 +1,6 @@
 'use client';
 
-import {
-  CircleAlert,
-  CircleCheck,
-  CircleX,
-  Info,
-  RotateCcw,
-  Settings2,
-  TriangleAlert,
-} from 'lucide-react';
+import { CircleCheck, CircleX, Info, RotateCcw, TriangleAlert } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { useEffect, useRef, useState } from 'react';
 import { Modal } from '@/components/ui/Modal';
@@ -26,7 +18,6 @@ import { usePublicBranches } from '@/features/branches/hooks';
 import { ErrorNotice } from '@/features/store-shell/components/ErrorNotice';
 import { useCart } from '@/features/cart/cart-context';
 import { REJECTION_KEY } from '@/features/cart/use-add-to-cart';
-import { useProductSheet } from '@/features/catalog/product-sheet-context';
 import { readGuestToken } from '@/features/checkout/confirmation-store';
 import { useCartDrawer } from '@/features/store-shell/store-shell-context';
 import {
@@ -47,10 +38,6 @@ const KNOWN_ISSUES = new Set([
   'PRODUCT_INACTIVE',
   'PRODUCT_OUT_OF_STOCK',
   'BRANCH_UNAVAILABLE',
-  'OPTION_REMOVED',
-  'OPTION_INACTIVE',
-  'GROUP_RULE_CHANGED',
-  'REQUIRED_SELECTION_MISSING',
   'PRICE_CHANGED',
   'QUANTITY_ADJUSTED',
   'NOTE_DROPPED',
@@ -58,13 +45,11 @@ const KNOWN_ISSUES = new Set([
 
 const STATUS_ICON = {
   AVAILABLE: CircleCheck,
-  NEEDS_CONFIGURATION: CircleAlert,
   UNAVAILABLE: CircleX,
 } as const;
 
 const STATUS_TONE = {
   AVAILABLE: 'text-success',
-  NEEDS_CONFIGURATION: 'text-fg',
   UNAVAILABLE: 'text-danger',
 } as const;
 
@@ -74,7 +59,7 @@ const SELECT =
 /**
  * F23 (spec 024 §9.4) — «Volver a pedir»: revisa el pedido contra el catálogo VIGENTE (`POST /v1/orders/{id}/reorder-preview`,
  * solo lectura) y añade al carrito F18 existente solo lo válido. El servidor diagnostica cada línea (`AVAILABLE`,
- * `NEEDS_CONFIGURATION`, `UNAVAILABLE`); la web NO sustituye opciones retiradas ni copia precios (los de «antes → ahora» son
+ * `UNAVAILABLE`); la web NO copia precios (los de «antes → ahora» son
  * informativos; F19 cotiza al pagar). Con el carrito de otra sucursal solo se ofrece reemplazar CON confirmación o cancelar; nunca
  * se mezclan sucursales ni se vacía solo. Un error del preview no modifica el carrito. No crea pedidos ni toca el historial.
  * `orderId` es el UUID del pedido (en el mock también se acepta el número de un pedido simulado). Una sola región `aria-live`.
@@ -97,7 +82,6 @@ export function ReorderDialog({
   const { notify } = useToast();
   const cart = useCart();
   const cartDrawer = useCartDrawer();
-  const sheet = useProductSheet();
   const branches = usePublicBranches();
   const preview = useReorderPreview();
   const { mutate } = preview;
@@ -161,8 +145,7 @@ export function ReorderDialog({
             ? data.summary.canAddAny
               ? t('announceResult', {
                   a: data.summary.available,
-                  b: data.summary.needsConfiguration,
-                  c: data.summary.unavailable,
+                  b: data.summary.unavailable,
                 })
               : t('nothingNow')
             : '';
@@ -187,13 +170,6 @@ export function ReorderDialog({
     if (!plan || !effectiveMode) return;
     if (needsReplaceConfirmation(plan, effectiveMode)) setConfirmingReplace(true);
     else apply(effectiveMode);
-  };
-
-  const configure = (line: OrderReorderLine) => {
-    if (!line.candidate) return;
-    // La ficha se abre sin precarga (no admite una configuración de partida): nada entra al carrito hasta que el cliente confirma allí.
-    onClose();
-    sheet.openProduct(line.candidate.line.productId, line.candidate.slug);
   };
 
   const branchOptions = (() => {
@@ -335,7 +311,7 @@ export function ReorderDialog({
               </div>
             ) : data && plan && effectiveMode ? (
               <>
-                <Lines data={data} money={money} onConfigure={configure} />
+                <Lines data={data} money={money} />
                 <div className="rounded-2xl border border-line bg-surface px-3.5 py-3 text-[14px]">
                   <div className="flex items-baseline justify-between">
                     <span className="font-extrabold">{t('estimated')}</span>
@@ -432,20 +408,11 @@ function BranchBlock({
   );
 }
 
-function Lines({
-  data,
-  money,
-  onConfigure,
-}: {
-  data: OrderReorderPreview;
-  money: (value: string) => string;
-  onConfigure: (line: OrderReorderLine) => void;
-}) {
+function Lines({ data, money }: { data: OrderReorderPreview; money: (value: string) => string }) {
   const t = useTranslations('reorder');
   const groups = groupLines(data);
   const sections = [
     ['AVAILABLE', groups.available],
-    ['NEEDS_CONFIGURATION', groups.needsConfiguration],
     ['UNAVAILABLE', groups.unavailable],
   ] as const;
   return (
@@ -462,7 +429,6 @@ function Lines({
               className={cn(
                 'mb-1.5 flex items-center gap-1.5 text-[14px] font-extrabold',
                 STATUS_TONE[status],
-                status === 'NEEDS_CONFIGURATION' && 'w-fit rounded-lg bg-accent-soft px-2 py-1',
               )}
             >
               {(() => {
@@ -473,7 +439,7 @@ function Lines({
             </h3>
             <ul className="m-0 list-none divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface p-0">
               {lines.map((line) => (
-                <LineRow key={line.lineNo} line={line} money={money} onConfigure={onConfigure} />
+                <LineRow key={line.lineNo} line={line} money={money} />
               ))}
             </ul>
           </section>
@@ -486,21 +452,12 @@ function Lines({
 function issueText(t: ReturnType<typeof useTranslations>, issue: OrderReorderIssue): string {
   const code = KNOWN_ISSUES.has(issue.code) ? issue.code : 'unknown';
   return t(`issue.${code}`, {
-    a: issue.optionName ?? issue.groupName ?? '',
     from: issue.from ?? '',
     to: issue.to ?? '',
   });
 }
 
-function LineRow({
-  line,
-  money,
-  onConfigure,
-}: {
-  line: OrderReorderLine;
-  money: (value: string) => string;
-  onConfigure: (line: OrderReorderLine) => void;
-}) {
+function LineRow({ line, money }: { line: OrderReorderLine; money: (value: string) => string }) {
   const t = useTranslations('reorder');
   const name = line.candidate?.display.name ?? line.original.productName;
   const quantity = line.candidate?.line.quantity ?? line.original.quantity;
@@ -518,11 +475,6 @@ function LineRow({
           <span className={cn('block font-bold', unavailable && 'line-through opacity-70')}>
             {quantity}× {name}
           </span>
-          {line.candidate?.display.options.length ? (
-            <span className="block text-[12px] text-muted">
-              {line.candidate.display.options.map((o) => o.optionName).join(' · ')}
-            </span>
-          ) : null}
           {line.candidate?.note ? (
             <span className="block text-[12px] text-muted">{line.candidate.note}</span>
           ) : null}
@@ -543,16 +495,6 @@ function LineRow({
             <li key={`${issue.code}-${i}`}>{issueText(t, issue)}</li>
           ))}
         </ul>
-      ) : null}
-      {line.status === 'NEEDS_CONFIGURATION' && line.candidate ? (
-        <button
-          type="button"
-          className="btn !min-h-[44px] self-start text-sm"
-          aria-label={t('configureAria', { a: name })}
-          onClick={() => onConfigure(line)}
-        >
-          <Settings2 className="h-4 w-4" aria-hidden="true" /> {t('configure')}
-        </button>
       ) : null}
     </li>
   );

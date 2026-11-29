@@ -115,21 +115,20 @@ describe('cart-context · persistencia (#22 #26)', () => {
     expect(stored().lines).toEqual([]);
   });
 
-  it('applyRevalidation no cambia las selecciones, la cantidad ni updatedAt', async () => {
+  it('applyRevalidation no cambia la cantidad, la nota ni updatedAt', async () => {
     const { api } = await mount();
     await add(api(), cartInput('a', 2, '', { unitCents: 1000 }));
     const before = stored();
     const line = api().lines[0]!;
     act(() =>
       api().applyRevalidation([
-        { lineId: line.lineId, unitCents: 1200, name: 'A nuevo', imageUrl: null, options: [] },
+        { lineId: line.lineId, unitCents: 1200, name: 'A nuevo', imageUrl: null },
       ]),
     );
     const after = stored();
     expect(after.updatedAt).toBe(before.updatedAt);
     expect(after.lines[0]).toMatchObject({
       quantity: 2,
-      selections: [],
       display: { unitCents: 1200, name: 'A nuevo', priceChange: { fromCents: 1000 } },
     });
     act(() => api().acknowledgePrice(line.lineId));

@@ -1,6 +1,6 @@
 'use client';
 
-import { Loader2, Minus, Plus } from 'lucide-react';
+import { Minus, Plus } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { cn } from '@/lib/cn';
 import { formatMoney } from '@/lib/format';
@@ -98,7 +98,7 @@ function RowCard({ product, catalog, className }: Omit<ProductCardProps, 'varian
   const cart = useCartActions();
   const { openProduct } = useProductSheet();
   const { notify } = useToast();
-  const { quickAdd, busy } = useAddToCart();
+  const { quickAdd } = useAddToCart();
   const bump = () => {
     const result = cart.incrementProduct(product.id);
     if (!result.ok) notify(t(REJECTION_KEY[result.reason]), { tone: 'warn' });
@@ -125,8 +125,8 @@ function RowCard({ product, catalog, className }: Omit<ProductCardProps, 'varian
   const quantity = useCartQuantity(product.id);
   const shape = useCartProductShape(product.id);
   const drawer = useCartDrawer();
-  // Con varias configuraciones (líneas con extras o notas distintas) un «+/−» sería ambiguo: se remite al pedido.
-  const complex = shape.lineCount > 1 || shape.hasSelections;
+  // Con varias configuraciones (líneas con notas distintas) un «+/−» sería ambiguo: se remite al pedido.
+  const complex = shape.lineCount > 1;
   const description = productDescription(product, locale);
   return (
     <article
@@ -187,23 +187,11 @@ function RowCard({ product, catalog, className }: Omit<ProductCardProps, 'varian
           ) : quantity === 0 ? (
             <button
               type="button"
-              onClick={() => void quickAdd(product as CatalogProduct)}
-              disabled={busy}
-              aria-busy={busy}
-              aria-label={busy ? t('product.checkingExtras') : t('product.addTo', { a: name })}
-              className="inline-flex h-11 items-center gap-1.5 rounded-full bg-primary px-4 text-sm font-extrabold text-onprimary transition hover:brightness-95 active:scale-95 disabled:opacity-60"
+              onClick={() => quickAdd(product as CatalogProduct)}
+              aria-label={t('product.addTo', { a: name })}
+              className="inline-flex h-11 items-center gap-1.5 rounded-full bg-primary px-4 text-sm font-extrabold text-onprimary transition hover:brightness-95 active:scale-95"
             >
-              {busy ? (
-                <>
-                  <Loader2
-                    className="h-4 w-4 animate-spin motion-reduce:animate-none"
-                    aria-hidden="true"
-                  />
-                  <span className="sr-only">{t('product.checkingExtras')}</span>
-                </>
-              ) : (
-                <Plus className="h-4 w-4" aria-hidden="true" />
-              )}
+              <Plus className="h-4 w-4" aria-hidden="true" />
               {t('common.add')}
             </button>
           ) : complex ? (
@@ -218,19 +206,11 @@ function RowCard({ product, catalog, className }: Omit<ProductCardProps, 'varian
               </button>
               <button
                 type="button"
-                onClick={() => void quickAdd(product as CatalogProduct)}
-                disabled={busy}
-                aria-label={busy ? t('product.checkingExtras') : t('product.addTo', { a: name })}
-                className="inline-flex h-11 w-11 items-center justify-center rounded-full bg-primary text-onprimary hover:brightness-95 disabled:opacity-60"
+                onClick={() => quickAdd(product as CatalogProduct)}
+                aria-label={t('product.addTo', { a: name })}
+                className="inline-flex h-11 w-11 items-center justify-center rounded-full bg-primary text-onprimary hover:brightness-95"
               >
-                {busy ? (
-                  <Loader2
-                    className="h-4 w-4 animate-spin motion-reduce:animate-none"
-                    aria-hidden="true"
-                  />
-                ) : (
-                  <Plus className="h-4 w-4" aria-hidden="true" />
-                )}
+                <Plus className="h-4 w-4" aria-hidden="true" />
               </button>
             </div>
           ) : (

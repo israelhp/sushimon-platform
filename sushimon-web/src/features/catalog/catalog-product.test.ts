@@ -84,7 +84,6 @@ describe('detailToCatalogProduct (F17)', () => {
     category: { id: 'c-rolls', slug: 'rolls', name: 'Rolls' },
     media: [],
     categoryAncestors: [],
-    modifierGroups: [],
   };
   it('sin sucursal: precio base y disponible; conserva la descripción completa', () => {
     expect(detailToCatalogProduct(detail)).toMatchObject({

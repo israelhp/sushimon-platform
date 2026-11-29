@@ -152,7 +152,6 @@ export function ReceiptScreen({ orderId }: { orderId: string }) {
   const money = (value: string) => formatMoney((moneyToCents(value) ?? 0) / 100, locale);
   const delivery = data.fulfillment.type === 'DELIVERY';
   const discount = (moneyToCents(data.discountTotal) ?? 0) > 0;
-  const extras = (moneyToCents(data.extrasTotal) ?? 0) > 0;
   const negative = NEGATIVE.includes(data.status);
 
   return (
@@ -270,12 +269,6 @@ export function ReceiptScreen({ orderId }: { orderId: string }) {
                     {line.quantity} × {line.productName}{' '}
                     <span className="font-normal text-muted">({money(line.unitPrice)})</span>
                   </p>
-                  {line.modifiers.length > 0 ? (
-                    <p className="m-0 text-[13px] text-muted">
-                      {t('extras')}:{' '}
-                      {line.modifiers.map((m) => `${m.name} (+${money(m.extraPrice)})`).join(', ')}
-                    </p>
-                  ) : null}
                   {line.notes ? (
                     <p className="m-0 text-[13px] text-muted">
                       {t('note')}: {line.notes}
@@ -309,14 +302,7 @@ export function ReceiptScreen({ orderId }: { orderId: string }) {
 
         <Section title={t('totals')}>
           <dl className="m-0 flex flex-col gap-1">
-            <Row label={t('subtotal')}>
-              {money(data.subtotal)}
-              {extras ? (
-                <span className="block text-[12px] font-normal text-muted">
-                  {t('includesExtras', { a: money(data.extrasTotal) })}
-                </span>
-              ) : null}
-            </Row>
+            <Row label={t('subtotal')}>{money(data.subtotal)}</Row>
             {discount ? <Row label={t('discount')}>−{money(data.discountTotal)}</Row> : null}
             {delivery ? <Row label={t('fee')}>{money(data.deliveryFee)}</Row> : null}
             <Row label={t('total')} strong>

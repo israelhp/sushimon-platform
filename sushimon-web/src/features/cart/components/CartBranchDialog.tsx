@@ -18,10 +18,6 @@ function reasonKey(status: LineStatus) {
       return 'cart.status.unavailable';
     case 'INACTIVE':
       return 'cart.branchSwitch.notSold';
-    case 'MODIFIER_INVALID':
-      return 'cart.status.modifierInvalid';
-    case 'OPTION_UNAVAILABLE':
-      return 'cart.status.optionUnavailable';
     default:
       return 'cart.status.notFound';
   }

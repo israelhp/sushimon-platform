@@ -23,11 +23,6 @@ export function TrackingSummary({ order }: { order: OrderDetail }) {
               <p className="m-0 font-bold">
                 {line.quantity} × {line.productName}
               </p>
-              {line.modifiers.length > 0 ? (
-                <p className="m-0 text-[13px] text-muted">
-                  {t('extras')}: {line.modifiers.map((m) => m.name).join(', ')}
-                </p>
-              ) : null}
             </div>
             <span className="flex-none font-bold">{money(line.lineTotal)}</span>
           </li>

@@ -11,20 +11,7 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn() }),
 }));
 
-const pizza = (sauceId: string, sauceName: string, note = '') =>
-  cartInput('sushi-pizza', 1, note, {
-    unitCents: 7200,
-    selections: [{ groupId: 'mgroup-salsa', optionId: sauceId, quantity: 1 }],
-    options: [
-      {
-        groupId: 'mgroup-salsa',
-        optionId: sauceId,
-        groupName: 'Salsa',
-        optionName: sauceName,
-        extraCents: 0,
-      },
-    ],
-  });
+const pizza = (note = '') => cartInput('sushi-pizza', 1, note, { unitCents: 7200 });
 
 async function openDrawer(inputs = [cartInput('california-roll', 1), cartInput('dumplings', 1)]) {
   const view = await renderStore(
@@ -101,37 +88,34 @@ describe('Deshacer INLINE, alcanzable con teclado (U1)', () => {
 });
 
 describe('Editar una línea: ficha encima del cajón (U4, U5, S5)', () => {
-  it('«Editar» está en toda línea con extras o nota y NO cierra ni reabre el cajón; guarda en el mismo sitio y devuelve el foco a la fila', async () => {
+  it('«Editar» está en toda línea con nota y NO cierra ni reabre el cajón; guarda en el mismo sitio y devuelve el foco a la fila', async () => {
     const user = userEvent.setup();
     const { view, drawer } = await openDrawer([
       cartInput('dumplings', 1),
-      pizza('mopt-ponzu', 'Ponzu', 'sin picante'),
+      pizza('sin picante'),
       cartInput('california-roll', 1),
     ]);
-    await within(drawer).findByText('+ Ponzu');
-    // Dumplings (sin extras ni nota) no tiene «Editar»; la pizza sí.
+    // Dumplings (sin nota) no tiene «Editar»; la pizza sí.
     expect(within(drawer).getAllByRole('button', { name: /^Editar / })).toHaveLength(1);
     await user.click(within(drawer).getByRole('button', { name: 'Editar Sushi Pizza' }));
 
     const sheet = await screen.findByRole('dialog', { name: 'Sushi Pizza' });
     expect(screen.getByRole('dialog', { name: 'Tu pedido' })).toBeInTheDocument(); // el cajón sigue
-    const salsa = await within(sheet).findByRole('group', { name: /Salsa/ });
-    // precargada con la selección y la nota de la línea
-    expect(within(salsa).getByRole('radio', { name: /Ponzu/ })).toBeChecked();
-    expect(within(sheet).getByLabelText('Observaciones')).toHaveValue('sin picante');
-    await user.click(within(salsa).getByRole('radio', { name: /Mayo spicy/ }));
+    // precargada con la nota de la línea
+    const notes = within(sheet).getByLabelText('Observaciones');
+    expect(notes).toHaveValue('sin picante');
+    await user.clear(notes);
+    await user.type(notes, 'sin wasabi');
     await user.click(within(sheet).getByRole('button', { name: /Guardar cambios/ }));
 
     await waitFor(() =>
       expect(screen.queryByRole('dialog', { name: 'Sushi Pizza' })).not.toBeInTheDocument(),
     );
     expect(screen.getByRole('dialog', { name: 'Tu pedido' })).toBeInTheDocument();
-    // misma posición (no se mueve al final) y selección nueva
+    // misma posición (no se mueve al final) y nota nueva
     const { lines } = view.api().cart;
     expect(lines.map((l) => l.productId)).toEqual(['dumplings', 'sushi-pizza', 'california-roll']);
-    expect(lines[1]?.selections).toEqual([
-      { groupId: 'mgroup-salsa', optionId: 'mopt-mayo-spicy', quantity: 1 },
-    ]);
+    expect(lines[1]?.note).toBe('sin wasabi');
     expect(await screen.findByText('Cambios guardados')).toBeInTheDocument();
     // el foco vuelve a la fila editada (su botón de origen ya no existe: la configuración cambió)
     await waitFor(() => {
@@ -142,15 +126,12 @@ describe('Editar una línea: ficha encima del cajón (U4, U5, S5)', () => {
 
   it('editar hasta coincidir con otra línea las unifica y lo dice', async () => {
     const user = userEvent.setup();
-    const { view, drawer } = await openDrawer([
-      pizza('mopt-ponzu', 'Ponzu'),
-      pizza('mopt-mayo-spicy', 'Mayo spicy'),
-    ]);
-    await within(drawer).findByText('+ Mayo spicy');
+    const { view, drawer } = await openDrawer([pizza('sin picante'), pizza('con extra queso')]);
     await user.click(within(drawer).getAllByRole('button', { name: 'Editar Sushi Pizza' })[1]!);
     const sheet = await screen.findByRole('dialog', { name: 'Sushi Pizza' });
-    const salsa = await within(sheet).findByRole('group', { name: /Salsa/ });
-    await user.click(within(salsa).getByRole('radio', { name: /Ponzu/ }));
+    const notes = within(sheet).getByLabelText('Observaciones');
+    await user.clear(notes);
+    await user.type(notes, 'sin picante');
     await user.click(within(sheet).getByRole('button', { name: /Guardar cambios/ }));
     await waitFor(() => expect(view.api().cart.lines).toHaveLength(1));
     expect(view.api().cart.lines[0]?.quantity).toBe(2);

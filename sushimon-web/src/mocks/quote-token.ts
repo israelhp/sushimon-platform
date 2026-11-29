@@ -77,7 +77,6 @@ export interface QuoteInputShape {
   lines: {
     productId: string;
     quantity: number;
-    selections: { groupId: string; optionId: string }[];
   }[];
   fulfillment: unknown;
   couponCode: string;
@@ -90,19 +89,16 @@ export const inputHashOf = (input: QuoteInputShape): string =>
       l: input.lines.map((l) => ({
         p: l.productId,
         q: l.quantity,
-        s: l.selections.map((s) => `${s.groupId}:${s.optionId}`).sort(),
       })),
       f: input.fulfillment,
       c: input.couponCode,
     }),
   );
 
-/** Huella de las líneas efectivas (precio, extras, descuento, promoción): detecta cambios que dejan igual el total. */
+/** Huella de las líneas efectivas (precio, descuento, promoción): detecta cambios que dejan igual el total. */
 export const linesHashOf = (lines: CheckoutQuote['lines']): string =>
   sha256Hex(
     lines
-      .map((l) =>
-        [l.productId, l.unitPrice, l.extrasPerUnit, l.discount, l.promotionId ?? ''].join('|'),
-      )
+      .map((l) => [l.productId, l.unitPrice, l.discount, l.promotionId ?? ''].join('|'))
       .join(';'),
   );

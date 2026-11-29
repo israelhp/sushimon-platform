@@ -93,29 +93,14 @@ describe('CartDrawer', () => {
     expect(within(d).getByText('Q86 × 2 = Q172')).toBeInTheDocument();
   });
 
-  it('lista líneas con extras, nota y subtotal en centavos exactos; la promoción no se resta', async () => {
-    await openCart([
-      cartInput('california-roll', 2, '', {
-        selections: [{ groupId: 'mgroup-extras', optionId: 'mopt-queso-crema', quantity: 1 }],
-        options: [
-          {
-            groupId: 'mgroup-extras',
-            optionId: 'mopt-queso-crema',
-            groupName: 'Extras',
-            optionName: 'Queso crema',
-            extraCents: 500,
-          },
-        ],
-      }),
-      cartInput('dumplings', 1, 'Sin ajonjolí'),
-    ]);
+  it('lista líneas con nota y subtotal en centavos exactos; la promoción no se resta', async () => {
+    await openCart([cartInput('california-roll', 2), cartInput('dumplings', 1, 'Sin ajonjolí')]);
     const d = await dialog();
-    // (57 + 5) × 2 = 124 ; + 53 = 177
-    expect(await within(d).findByText('Q62 × 2 = Q124')).toBeInTheDocument();
-    expect(within(d).getByText('+ Queso crema (Q5)')).toBeInTheDocument();
+    // 57 × 2 = 114 ; + 53 = 167
+    expect(await within(d).findByText('Q57 × 2 = Q114')).toBeInTheDocument();
     expect(within(d).getByText('Q53 × 1 = Q53')).toBeInTheDocument();
     expect(within(d).getByText('Nota: Sin ajonjolí')).toBeInTheDocument();
-    expect(within(d).getByText('Q177')).toBeInTheDocument();
+    expect(within(d).getByText('Q167')).toBeInTheDocument();
     expect(
       within(d).getByText(/promociones y el total final se validan en el checkout/i),
     ).toBeInTheDocument();
@@ -187,40 +172,14 @@ describe('CartDrawer', () => {
     expect(await within(d).findByRole('link', { name: /Continuar/ })).toBeInTheDocument();
   });
 
-  it('producto inexistente (404) y extras eliminados u obligatorios sin elegir bloquean y no se corrigen solos', async () => {
-    const view = await openCart([
-      cartInput('fantasma-roll', 1),
-      cartInput('california-roll', 1, '', {
-        selections: [{ groupId: 'mgroup-extras', optionId: 'mopt-no-existe', quantity: 1 }],
-        options: [
-          {
-            groupId: 'mgroup-extras',
-            optionId: 'mopt-no-existe',
-            groupName: 'Extras',
-            optionName: 'Extra viejo',
-            extraCents: 0,
-          },
-        ],
-      }),
-      cartInput('sushi-pizza', 1),
-    ]);
+  it('producto inexistente (404) bloquea «Continuar» y no se corrige solo', async () => {
+    await openCart([cartInput('fantasma-roll', 1), cartInput('california-roll', 1)]);
     const d = await dialog();
     expect(await within(d).findByText('Este producto ya no está disponible')).toBeInTheDocument();
-    expect(
-      await within(d).findByText('Una opción que elegiste ya no está disponible.'),
-    ).toBeInTheDocument();
-    expect(
-      await within(d).findByText('Los extras de este producto cambiaron. Revisa tu selección.'),
-    ).toBeInTheDocument();
-    expect(within(d).getAllByRole('button', { name: /^Editar / })).toHaveLength(2);
     expect(within(d).getByRole('button', { name: /Continuar/ })).toHaveAttribute(
       'aria-disabled',
       'true',
     );
-    // Las selecciones guardadas siguen intactas.
-    expect(
-      view.api().cart.lines.find((l) => l.productId === 'california-roll')?.selections,
-    ).toEqual([{ groupId: 'mgroup-extras', optionId: 'mopt-no-existe', quantity: 1 }]);
   });
 
   it('error de revalidación: banner con «Reintentar» y «Continuar» bloqueado', async () => {

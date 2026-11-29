@@ -35,7 +35,6 @@ import { badRequest, fail, failCode } from '../domain';
 import type { CategoryRecord } from '../fixtures/categories';
 import type { MockStore, ProductRecord } from '../store';
 import { assetPublicUrl } from './media';
-import { offerableGroupsOf } from './modifiers';
 import { now, requireStaff, type Handler, type Req } from './shared';
 
 /**
@@ -50,7 +49,7 @@ import { now, requireStaff, type Handler, type Req } from './shared';
  * DELETE (ADR-0035): borrado físico solo si el producto no está en uso; si lo está, 409 `PRODUCT_IN_USE` con `usage` calculado desde el
  * store (pedidos vivos y los creados en la sesión (`lineRefs`), promociones con alcance `SELECTED`; los banners simplificados, ADR-0033, ya no apuntan
  * a un producto: 0 en el mock). El historial generado de días anteriores no vive en el store y no se cuenta. Al borrar se limpian
- * sus precios/disponibilidad por sucursal, su asociación de modificadores y los favoritos de las cuentas del mock.
+ * sus precios/disponibilidad por sucursal y los favoritos de las cuentas del mock.
  *
  * Al final del archivo, lo SIMULADO que F11 no provee (ilustración, destacado, textos en inglés): solo `/v1/demo/*`.
  */
@@ -206,7 +205,6 @@ export const getStoreProduct: Handler = (req): PublicProductDetail => {
     ...publicView(store, product),
     categoryAncestors: ancestors.map(refOf),
     // F12: solo grupos ofrecibles y opciones activas (la lista pública no los incluye).
-    modifierGroups: offerableGroupsOf(store, product.id),
   };
 };
 
@@ -628,7 +626,6 @@ export const deleteAdminProduct: Handler = (req): void => {
   }
   store.products = store.products.filter((p) => p.id !== current.id);
   store.branchProducts = store.branchProducts.filter((b) => b.productId !== current.id);
-  delete store.productModifierGroups[current.id];
   for (const account of Object.values(store.accounts)) {
     account.favorites = account.favorites.filter((f) => f.productId !== current.id);
   }

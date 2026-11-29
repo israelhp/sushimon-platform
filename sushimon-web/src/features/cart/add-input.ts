@@ -1,11 +1,4 @@
-import type { PublicModifierGroup } from '@/lib/data-access/models';
-import {
-  amountToCents,
-  type AddToCartInput,
-  type CartOptionDisplay,
-  type LiveCard,
-} from '@/lib/cart-rules';
-import type { ModifierSelection } from '@/lib/modifier-rules';
+import { amountToCents, type AddToCartInput, type LiveCard } from '@/lib/cart-rules';
 import { safeMediaUrl } from '@/lib/product-rules';
 import type { CatalogProduct } from '../catalog/catalog-product';
 
@@ -33,46 +26,24 @@ export function productToLiveCard(product: CatalogProduct): LiveCard {
 }
 
 /**
- * Arma la entrada del carrito desde la ficha: datos de CONFIANZA (producto, sucursal, cantidad, selecciones con cantidad 1) y de
- * presentación (nombres y extras de los GRUPOS del servidor, nunca los que escribe el cliente). `null` si falta algo.
+ * Arma la entrada del carrito desde la ficha: datos de CONFIANZA (producto, sucursal, cantidad) y de presentación (nombre e
+ * imagen del servidor, nunca los que escribe el cliente). `null` si falta algo.
  */
 export function buildAddInput(args: {
   product: CatalogProduct;
   branchId: string;
   quantity: number;
   note?: string;
-  groups?: readonly PublicModifierGroup[];
-  selections?: readonly ModifierSelection[];
 }): AddToCartInput | null {
-  const { product, branchId, quantity, note = '', groups = [], selections = [] } = args;
+  const { product, branchId, quantity, note = '' } = args;
   const unitCents = amountToCents(product.effectivePrice);
   if (unitCents === null) return null;
-  const chosen: { groupId: string; optionId: string; quantity: number }[] = [];
-  const options: CartOptionDisplay[] = [];
-  for (const selection of selections) {
-    const group = groups.find((g) => g.id === selection.groupId);
-    if (!group) return null;
-    for (const optionId of selection.modifierIds) {
-      const option = group.options.find((o) => o.id === optionId);
-      const extraCents = option ? amountToCents(option.extraPrice) : null;
-      if (!option || extraCents === null) return null;
-      chosen.push({ groupId: group.id, optionId, quantity: 1 });
-      options.push({
-        groupId: group.id,
-        optionId,
-        groupName: group.name,
-        optionName: option.name,
-        extraCents,
-      });
-    }
-  }
   return {
     productId: product.id,
     slug: product.slug,
     branchId,
     quantity,
     note,
-    selections: chosen,
-    display: { name: product.name, imageUrl: productImageUrl(product), unitCents, options },
+    display: { name: product.name, imageUrl: productImageUrl(product), unitCents },
   };
 }

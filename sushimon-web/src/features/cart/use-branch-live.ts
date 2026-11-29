@@ -9,7 +9,7 @@ import {
   DETAIL_NOT_FOUND,
   type CartLine,
   type LiveCard,
-  type LiveDetail,
+  type LiveDetailState,
   type RevalidationStatus,
 } from '@/lib/cart-rules';
 import { STORE_AGGREGATE_STALE_MS } from '@/lib/store-rules';
@@ -22,7 +22,7 @@ import { productToLiveCard } from './add-input';
 /** Fichas pedidas en paralelo como máximo (peor caso: 30 productos únicos). */
 export const DETAIL_CONCURRENCY = 4;
 
-const EMPTY: ReadonlyMap<string, LiveDetail | typeof DETAIL_NOT_FOUND> = new Map();
+const EMPTY: ReadonlyMap<string, LiveDetailState> = new Map();
 
 export interface BranchLive {
   status: RevalidationStatus;
@@ -30,14 +30,14 @@ export interface BranchLive {
   products: ReadonlyMap<string, CatalogProduct> | null;
   cards: ReadonlyMap<string, LiveCard> | null;
   /** Fichas por slug (ausente = aún no cargó). 404 `PRODUCT_NOT_FOUND` = `DETAIL_NOT_FOUND`. */
-  details: ReadonlyMap<string, LiveDetail | typeof DETAIL_NOT_FOUND>;
+  details: ReadonlyMap<string, LiveDetailState>;
   retry: () => void;
 }
 
 /**
  * F18 — Lo vigente de UNA sucursal para unas líneas, SIN endpoints nuevos (spec 019 §5): precio y disponibilidad del MENÚ de la
  * sucursal (`useStoreMenu`, la misma consulta y clave que menú y checkout: sin petición extra si ya está en caché; una por
- * sucursal, no por línea) y extras de la FICHA por slug (`getStoreProduct`, clave `products.storeDetail` y `staleTime` de F17)
+ * sucursal, no por línea) y existencia de la FICHA por slug (`getStoreProduct`, clave `products.storeDetail` y `staleTime` de F17)
  * solo para productos ÚNICOS. Las claves no incluyen cantidades: cambiar cantidades nunca revalida. Se refresca por `staleTime`,
  * al volver al foco y al cambiar de sucursal (cambia la clave).
  */
@@ -87,13 +87,13 @@ export function useBranchLive(args: {
     .map((q, i) => `${slugs[i]}:${q.dataUpdatedAt}:${q.errorUpdatedAt}:${q.status}`)
     .join('|');
   const { details, detailsFailed, detailsPending } = useMemo(() => {
-    const map = new Map<string, LiveDetail | typeof DETAIL_NOT_FOUND>();
+    const map = new Map<string, LiveDetailState>();
     let failed = false;
     let pending = false;
     results.forEach((q, i) => {
       const slug = slugs[i] as string;
       const data = q.data as PublicProductDetail | undefined;
-      if (data) map.set(slug, { groups: data.modifierGroups ?? [] });
+      if (data) map.set(slug, null);
       else if (
         isApiError(q.error) &&
         q.error.status === 404 &&
