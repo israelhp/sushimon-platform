@@ -80,7 +80,7 @@ test('QUOTE_CHANGED: alertdialog con el nuevo total, exige re-aceptación y el c
   await button(page, /Realizar pedido/).click();
   const dialog = page.getByRole('alertdialog', { name: 'El total de tu pedido cambió' });
   await expect(dialog).toBeVisible();
-  await expect(dialog.getByTestId('changed-total')).toContainText('Q108.00');
+  await expect(dialog.getByTestId('changed-total')).toContainText('Q123.00');
   expect(await cartLines(page)).toBe(1);
   expect(await orderPosts(page)).toBe(1);
   expect(await placedOrders(page)).toBe(0);

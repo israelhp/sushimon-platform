@@ -378,14 +378,14 @@ describe('OrderTrackingScreen en mock (simulación rotulada con la forma real)',
       expect(screen.getByTestId('status-label')).toHaveTextContent('Aceptado por la sucursal'),
     );
     expect(screen.getAllByTestId('timeline-event')).toHaveLength(2);
-    for (const text of ['En preparación', 'Listo para recoger']) {
+    for (const text of ['En preparación', 'Listo, esperando entrega', 'En camino']) {
       await user.click(advance());
       await waitFor(() => expect(screen.getByTestId('status-label')).toHaveTextContent(text));
     }
     await user.click(advance());
-    await waitFor(() => expect(screen.getByTestId('status-label')).toHaveTextContent('Recogido'));
+    await waitFor(() => expect(screen.getByTestId('status-label')).toHaveTextContent('Entregado'));
     expect(screen.queryByRole('button', { name: /siguiente estado/i })).not.toBeInTheDocument();
-    expect(screen.getAllByTestId('timeline-event')).toHaveLength(5);
+    expect(screen.getAllByTestId('timeline-event')).toHaveLength(6);
   });
 
   it('sin la credencial (otra pestaña) en mock: el mismo «acceso perdido»', async () => {
