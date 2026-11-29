@@ -2,6 +2,7 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { BranchSelectionGuard } from '@/features/order-mode/branch-selection';
+import { withShortcuts, type RequestOptions } from '@/lib/data-access/types';
 import { renderStore } from '@/test/store-providers';
 import { OrderModeSheet } from './OrderModeSheet';
 
@@ -270,5 +271,19 @@ describe('OrderModeSheet (solo a domicilio e inmediato, ADR-0036)', () => {
     await act(async () => {});
     expect(view.api().mode.mode.branchId).toBe('sucursal-3');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('con la API real (http) `/v1/store/config` no existe: la hoja sigue usable, sin «Algo salió mal»', async () => {
+    const view = await renderStore(<OrderModeSheet />, {
+      wrapClient: (client) =>
+        withShortcuts('http', <T,>(path: string, o?: RequestOptions) => client.request<T>(path, o)),
+    });
+    await act(async () => view.api().shell.openOrderSheet());
+    const dialog = await screen.findByRole('dialog', { name: 'Pedir ahora' });
+    await waitFor(() =>
+      expect(within(dialog).getByRole('button', { name: 'Ver el menú' })).toBeEnabled(),
+    );
+    expect(within(dialog).queryByText('Algo salió mal')).not.toBeInTheDocument();
+    expect(within(dialog).getByLabelText('Dirección exacta')).toBeInTheDocument();
   });
 });

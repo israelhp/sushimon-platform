@@ -77,7 +77,8 @@ function OrderModeSheetDialog({
   const { mode, setMode } = useOrderMode();
   const configQuery = useStoreConfig();
   // Lista PÚBLICA real (F07: solo activas). «Abierta ahora» y horario vienen del servidor (F08) y la cobertura (F09)
-  // también; solo `useStoreConfig` (zonas inexistentes: F10) sigue siendo simulado.
+  // también; solo `useStoreConfig` (zonas inexistentes: F10) sigue siendo simulado y, con la API real (`http`), no existe
+  // (`unavailable`): entonces la hoja sigue sin él (la cobertura la decide el servidor).
   const publicQuery = usePublicBranches();
   const invalidateOnBranchChange = useBranchChangeInvalidation();
   const config = configQuery.data;
@@ -137,8 +138,8 @@ function OrderModeSheetDialog({
   };
 
   const submit = () => {
-    if (!config) return;
-    const found = validateDraft({ delivery }, config.nonexistentZones);
+    if (!configReady) return;
+    const found = validateDraft({ delivery }, config?.nonexistentZones ?? []);
     setErrors(found);
     setSubmitError('');
     if (hasErrors(found)) return;
@@ -165,8 +166,9 @@ function OrderModeSheetDialog({
   };
 
   const fieldId = (name: string) => `${uid}-${name}`;
-  const loadFailed = configQuery.isError || publicQuery.isError;
-  const loading = !loadFailed && (configQuery.isPending || publicQuery.isPending);
+  const configReady = !!config || configQuery.unavailable;
+  const loadFailed = (configQuery.isError && !configQuery.unavailable) || publicQuery.isError;
+  const loading = !loadFailed && ((!configReady && configQuery.isPending) || publicQuery.isPending);
   const err = (key: DraftErrors[keyof DraftErrors]) => (key ? t(key) : undefined);
 
   return (
@@ -181,7 +183,7 @@ function OrderModeSheetDialog({
           type="button"
           className="btn btn-primary w-full"
           onClick={submit}
-          disabled={!config || !publicQuery.data}
+          disabled={!configReady || !publicQuery.data}
         >
           {t('mode.seeMenu')}
         </button>
@@ -199,7 +201,7 @@ function OrderModeSheetDialog({
           <ErrorNotice
             message={publicQuery.isError ? t('mode.branchesError') : undefined}
             onRetry={() => {
-              if (configQuery.isError) void configQuery.refetch();
+              if (configQuery.isError && !configQuery.unavailable) void configQuery.refetch();
               if (publicQuery.isError) void publicQuery.refetch();
             }}
           />
@@ -207,7 +209,7 @@ function OrderModeSheetDialog({
 
         <fieldset className="flex flex-col gap-3">
           <legend className="lbl">{t('mode.where')}</legend>
-          {loading || !config ? (
+          {loading || !configReady ? (
             <div className="grid gap-3" aria-busy="true">
               <Skeleton className="h-12 w-full" />
               <Skeleton className="h-12 w-full" />
@@ -272,7 +274,7 @@ function OrderModeSheetDialog({
                     onChange={(e) => setDeliveryField({ zone: e.target.value })}
                   >
                     <option value="">{t('checkout.select')}</option>
-                    {zoneChoices(config.nonexistentZones).map((z) => (
+                    {zoneChoices(config?.nonexistentZones ?? []).map((z) => (
                       <option key={z} value={String(z)}>
                         {t('checkout.zone')} {z}
                       </option>
