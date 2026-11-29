@@ -81,7 +81,9 @@ export function ActionCards() {
         <h2 id="hambre" className="disp text-[22px] sm:text-[28px]">
           {t('home.hungry')}
         </h2>
-        <p className="text-[14px] text-muted max-[379px]:hidden">{t('home.chooseOption')}</p>
+        <p className="text-[14px] font-semibold text-fg max-[379px]:hidden">
+          {t('home.chooseOption')}
+        </p>
       </div>
       <div className="col-span-2 grid auto-rows-fr grid-cols-2 gap-3 sm:gap-4">
         <button
