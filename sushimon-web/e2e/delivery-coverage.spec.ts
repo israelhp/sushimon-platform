@@ -138,7 +138,7 @@ test('admin desactiva la entrega propia con confirmación y la tienda deja de co
   await sheet.getByLabel('Zona', { exact: true }).selectOption('10');
   await sheet.getByLabel('Dirección exacta').fill('6a avenida 10-50');
   await expect(sheet.getByText('Por ahora no llegamos a esa dirección.')).toBeVisible();
-  await expect(sheet.getByText(/No podemos confirmar/)).toHaveCount(0);
+  await expect(sheet.getByText(/No pudimos confirmar/)).toHaveCount(0);
 });
 
 test('un duplicado se rechaza con un mensaje claro y el formulario sigue abierto', async ({
@@ -180,7 +180,7 @@ test('accesibilidad: cobertura en la hoja de pedido y formulario de zona sin vio
   const sheet = await openDeliverySheet(page);
   await sheet.getByLabel('Municipio').selectOption({ label: 'Palencia' });
   await sheet.getByLabel('Dirección exacta').fill('Calle principal 123');
-  await expect(sheet.getByText(/No podemos confirmar el envío a domicilio/)).toBeVisible();
+  await expect(sheet.getByText(/No pudimos confirmar si llegamos a esa dirección/)).toBeVisible();
   const store = await new AxeBuilder({ page }).include('[role="dialog"]').analyze();
   expect(store.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')).toEqual(
     [],
