@@ -25,30 +25,14 @@ describe('checkout-policy (F19)', () => {
   describe('assertQuoteLimits', () => {
     it('acepta los topes exactos y rechaza el siguiente', () => {
       expect(() =>
-        assertQuoteLimits(Array.from({ length: 30 }, () => ({ quantity: 6, selections: [] }))),
+        assertQuoteLimits(Array.from({ length: 30 }, () => ({ quantity: 6 }))),
       ).not.toThrow();
       expect(() =>
-        assertQuoteLimits(Array.from({ length: 31 }, () => ({ quantity: 1, selections: [] }))),
+        assertQuoteLimits(Array.from({ length: 31 }, () => ({ quantity: 1 }))),
       ).toThrow();
       expect(() =>
-        assertQuoteLimits([
-          { quantity: 99, selections: [] },
-          { quantity: 99, selections: [] },
-          { quantity: 3, selections: [] },
-        ]),
+        assertQuoteLimits([{ quantity: 99 }, { quantity: 99 }, { quantity: 3 }]),
       ).toThrow();
-      expect(() =>
-        assertQuoteLimits([{ quantity: 1, selections: new Array(30).fill(0) }]),
-      ).not.toThrow();
-      expect(() =>
-        assertQuoteLimits([{ quantity: 1, selections: new Array(31).fill(0) }]),
-      ).toThrow();
-      const ten = Array.from({ length: 10 }, () => ({
-        quantity: 1,
-        selections: new Array(30).fill(0),
-      }));
-      expect(() => assertQuoteLimits(ten)).not.toThrow(); // 300 en total
-      expect(() => assertQuoteLimits([...ten, { quantity: 1, selections: [0] }])).toThrow();
     });
   });
 
@@ -81,52 +65,27 @@ describe('checkout-policy (F19)', () => {
   });
 
   describe('classifyLine: precedencia', () => {
-    const ok = { status: 'OK' as const, extraTotal: '0.00', items: [] };
     const base = {
       offer: { state: 'OK' as const, price: '85.00' },
-      extras: ok,
       effectiveUnitCents: 8500,
       clientUnitCents: null,
     };
-    const invalid = (code: string) => ({
-      status: 'INVALID' as const,
-      violations: [{ path: 'p', code, message: 'm' }],
-    });
 
     it('cada estado', () => {
       expect(classifyLine(base)).toBe('OK');
       expect(classifyLine({ ...base, offer: undefined })).toBe('NOT_FOUND');
       expect(classifyLine({ ...base, offer: { state: 'UNKNOWN', price: null } })).toBe('NOT_FOUND');
-      expect(classifyLine({ ...base, extras: { status: 'NOT_FOUND' } })).toBe('NOT_FOUND');
       expect(classifyLine({ ...base, offer: { state: 'HIDDEN', price: '1.00' } })).toBe('INACTIVE');
       expect(classifyLine({ ...base, offer: { state: 'SOLD_OUT', price: '1.00' } })).toBe(
         'UNAVAILABLE',
       );
-      expect(classifyLine({ ...base, extras: invalid('MODIFIER_INACTIVE') })).toBe(
-        'OPTION_UNAVAILABLE',
-      );
-      expect(classifyLine({ ...base, extras: invalid('MODIFIER_NOT_IN_GROUP') })).toBe(
-        'OPTION_UNAVAILABLE',
-      );
-      for (const code of [
-        'MODIFIER_REQUIRED',
-        'MODIFIER_TOO_MANY',
-        'MODIFIER_GROUP_NOT_ON_PRODUCT',
-        'MODIFIER_DUPLICATED',
-        'MODIFIER_SELECTION_INVALID',
-      ]) {
-        expect(classifyLine({ ...base, extras: invalid(code) })).toBe('MODIFIER_INVALID');
-      }
       expect(classifyLine({ ...base, clientUnitCents: 8000 })).toBe('PRICE_CHANGED');
       expect(classifyLine({ ...base, clientUnitCents: 8500 })).toBe('OK');
     });
 
-    it('NOT_FOUND > INACTIVE > UNAVAILABLE > OPTION_UNAVAILABLE > MODIFIER_INVALID > PRICE_CHANGED', () => {
-      const all = { ...base, clientUnitCents: 1, extras: invalid('MODIFIER_REQUIRED') };
-      expect(classifyLine(all)).toBe('MODIFIER_INVALID');
-      expect(classifyLine({ ...all, extras: invalid('MODIFIER_INACTIVE') })).toBe(
-        'OPTION_UNAVAILABLE',
-      );
+    it('NOT_FOUND > INACTIVE > UNAVAILABLE > PRICE_CHANGED', () => {
+      const all = { ...base, clientUnitCents: 1 };
+      expect(classifyLine(all)).toBe('PRICE_CHANGED');
       expect(classifyLine({ ...all, offer: { state: 'SOLD_OUT', price: '1.00' } })).toBe(
         'UNAVAILABLE',
       );

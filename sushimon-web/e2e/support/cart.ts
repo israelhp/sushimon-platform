@@ -10,17 +10,9 @@ export interface SeedLine {
   productId: string;
   quantity?: number;
   note?: string;
-  /** Precio provisional por unidad SIN extras (centavos). */
+  /** Precio provisional por unidad (centavos). */
   unitCents: number;
   name?: string;
-  selections?: { groupId: string; optionId: string }[];
-  options?: {
-    groupId: string;
-    optionId: string;
-    groupName: string;
-    optionName: string;
-    extraCents: number;
-  }[];
 }
 
 /** Siembra un carrito de UNA sucursal; `updatedAt` = ahora (el TTL es de 7 días). */
@@ -34,14 +26,12 @@ export function cartV2(branchId: string, lines: SeedLine[], updatedAt = demoNow(
       slug: l.productId,
       quantity: l.quantity ?? 1,
       note: l.note ?? '',
-      selections: (l.selections ?? []).map((s) => ({ ...s, quantity: 1 })),
       display: {
         name: l.name ?? l.productId,
         imageUrl: null,
         unitCents: l.unitCents,
         currency: 'GTQ',
         seenAt: updatedAt,
-        options: l.options ?? [],
       },
     })),
   });

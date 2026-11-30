@@ -2,7 +2,6 @@ import { Module } from '@nestjs/common';
 import { AuditModule } from '../audit/audit.module.js';
 import { CategoriesModule } from '../categories/categories.module.js';
 import { MediaModule } from '../media/media.module.js';
-import { ModifiersModule } from '../modifiers/modifiers.module.js';
 import { AdminProductMediaController } from './admin-product-media.controller.js';
 import { AdminProductsController } from './admin-products.controller.js';
 import { AdminProductsService } from './admin-products.service.js';
@@ -16,7 +15,7 @@ import { PublicProductsController } from './public-products.controller.js';
  * favoritos (la dependencia es `favorites → products`).
  */
 @Module({
-  imports: [AuditModule, CategoriesModule, MediaModule, ModifiersModule],
+  imports: [AuditModule, CategoriesModule, MediaModule],
   controllers: [PublicProductsController, AdminProductsController, AdminProductMediaController],
   providers: [ProductsRepository, ProductsQueryService, AdminProductsService, ProductMediaService],
   exports: [ProductsQueryService],

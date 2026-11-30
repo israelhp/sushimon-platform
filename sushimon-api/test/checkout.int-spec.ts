@@ -34,8 +34,6 @@ import { UnavailableIntegrationAdapter } from '../src/delivery-coverage/unavaila
 import { IdentityService } from '../src/identity/identity.service.js';
 import { LocationsRepository } from '../src/locations/locations.repository.js';
 import { LocationsService } from '../src/locations/locations.service.js';
-import { ModifierSelectionService } from '../src/modifiers/modifier-selection.service.js';
-import { ModifiersRepository } from '../src/modifiers/modifiers.repository.js';
 import { PromotionCandidatesService } from '../src/promotions/promotion-candidates.service.js';
 import { PromotionEvaluator } from '../src/promotions/promotion-evaluator.js';
 import { PromotionsRepository } from '../src/promotions/promotions.repository.js';
@@ -47,7 +45,7 @@ const TZ = 'America/Guatemala';
 
 /**
  * F19 (cotización de checkout) contra PostgreSQL REAL, mismo patrón que `store.int-spec.ts`. Se omite (con aviso) sin
- * DATABASE_URL_TEST o si faltan tablas de F09/F11/F12/F13/F15 (migraciones 0007/0012/0013/0014/0016). F19 NO tiene
+ * DATABASE_URL_TEST o si faltan tablas de F09/F11/F13/F15 (migraciones 0007/0012/0014/0016). F19 NO tiene
  * migración y NO escribe: todo lo que se siembra son datos de la propia prueba (sucursales, productos, categorías,
  * zonas, grupos, promociones y un cliente de prueba) que se limpian al final. NO se ejecuta contra el Supabase
  * compartido: usar una BD desechable o el proyecto de pruebas. Mientras no corra, el SQL nuevo (`findOffersMany`,
@@ -56,10 +54,10 @@ const TZ = 'America/Guatemala';
 const ready = url
   ? await withClient(url, async (c) => {
       const res = await c.query<{ n: number }>(
-        `SELECT count(*)::int AS n FROM unnest(ARRAY['app.products','app.branch_products','app.modifiers','app.promotions','app.delivery_zones','app.customer_addresses','app.municipalities']) t
+        `SELECT count(*)::int AS n FROM unnest(ARRAY['app.products','app.branch_products','app.promotions','app.delivery_zones','app.customer_addresses','app.municipalities']) t
           WHERE to_regclass(t) IS NOT NULL`,
       );
-      return (res.rows[0]?.n ?? 0) === 7;
+      return (res.rows[0]?.n ?? 0) === 6;
     }).catch(() => false)
   : false;
 if (url && !ready) {
@@ -88,7 +86,6 @@ describe.skipIf(!url || !ready)('Cotización de checkout contra PostgreSQL real'
   let addresses: CustomerAddressesService;
   let identity: IdentityService;
   let offers: BranchOffersService;
-  let modifiers: ModifierSelectionService;
   let open: CheckoutQuoteService;
   let real: CheckoutQuoteService;
   let withMock: CheckoutQuoteService;
@@ -98,7 +95,6 @@ describe.skipIf(!url || !ready)('Cotización de checkout contra PostgreSQL real'
   const productIds = new Set<string>();
   const categoryIds = new Set<string>();
   const promotionIds = new Set<string>();
-  const groupIds = new Set<string>();
   const authUserIds = new Set<string>();
   const queries = { n: 0 };
   let originalQuery: typeof pg.Client.prototype.query;
@@ -166,41 +162,13 @@ describe.skipIf(!url || !ready)('Cotización de checkout contra PostgreSQL real'
     productIds.add(p.id);
     return p.id;
   };
-  /** Grupo con opciones `[nombre, precio, activa]` ligado al producto. */
-  const newGroup = async (
-    productId: string,
-    over: { min: number; max: number },
-    options: [string, string, boolean][],
-  ) => {
-    const g = await prisma.modifierGroup.create({
-      data: {
-        name: `G ${run} ${randomUUID().slice(0, 4)}`,
-        minSelect: over.min,
-        maxSelect: over.max,
-      },
-    });
-    groupIds.add(g.id);
-    const ids: string[] = [];
-    for (const [i, [name, extraPrice, active]] of options.entries()) {
-      const m = await prisma.modifier.create({
-        data: { groupId: g.id, name: `${name} ${run}`, extraPrice, active, sortOrder: i },
-      });
-      ids.push(m.id);
-    }
-    await prisma.productModifierGroup.create({ data: { productId, groupId: g.id, sortOrder: 0 } });
-    return { groupId: g.id, optionIds: ids };
-  };
   const body = (over: Partial<CheckoutQuoteRequestDto> & { branchId: string; lines?: unknown[] }) =>
     ({
       cart: { branchId: over.branchId, lines: over.lines },
       fulfillment: over.fulfillment ?? { type: 'DELIVERY', municipalityId: city, zone: 'Zona 10' },
       ...(over.couponCode ? { couponCode: over.couponCode } : {}),
     }) as CheckoutQuoteRequestDto;
-  const line = (productId: string, quantity = 1, selections: unknown[] = []) => ({
-    productId,
-    quantity,
-    selections,
-  });
+  const line = (productId: string, quantity = 1) => ({ productId, quantity });
   const newCustomer = async (): Promise<Principal> => {
     const p: Principal = {
       authUserId: randomUUID(),
@@ -250,7 +218,6 @@ describe.skipIf(!url || !ready)('Cotización de checkout contra PostgreSQL real'
     identity = new IdentityService(prisma, audit);
     addresses = new CustomerAddressesService(prisma, identity, audit);
     offers = new BranchOffersService(bpRepo, catQuery);
-    modifiers = new ModifierSelectionService(new ModifiersRepository(prisma));
     const candidates = new PromotionCandidatesService(new PromotionsRepository(prisma));
     const evaluator = new PromotionEvaluator(TZ);
     const clock = new SystemClock();
@@ -276,7 +243,6 @@ describe.skipIf(!url || !ready)('Cotización de checkout contra PostgreSQL real'
     const build = (port: BranchAvailabilityPort, coverage: DeliveryCoverageService) =>
       new CheckoutQuoteService(
         offers,
-        modifiers,
         candidates,
         evaluator,
         port,
@@ -306,18 +272,6 @@ describe.skipIf(!url || !ready)('Cotización de checkout contra PostgreSQL real'
     }
     await prisma.$disconnect();
     if (ready && url) {
-      await withClient(url, async (c) => {
-        await c.query(
-          'DELETE FROM app.product_modifier_groups WHERE product_id = ANY($1::uuid[])',
-          [[...productIds]],
-        );
-        await c.query('DELETE FROM app.modifiers WHERE group_id = ANY($1::uuid[])', [
-          [...groupIds],
-        ]);
-        await c.query('DELETE FROM app.modifier_groups WHERE id = ANY($1::uuid[])', [
-          [...groupIds],
-        ]);
-      });
       await cleanupTestData(url, { authUserIds, branchIds, productIds, categoryIds });
     }
   });
@@ -363,87 +317,6 @@ describe.skipIf(!url || !ready)('Cotización de checkout contra PostgreSQL real'
       const state = map.get(id)?.state;
       expect(state === 'OK').toBe((await failure(offers.assertOrderable(branch, [id]))) === null);
     }
-  });
-
-  it('fila 28: extras por lote con ANY(uuid[]) (una consulta) y mismas reglas que validate()', async (ctx) => {
-    skipUnlessReady(ctx);
-    const cat = await newCategory('Extras');
-    const [p1, p2, p3] = [
-      await newProduct(cat.id, '40.00'),
-      await newProduct(cat.id, '30.00'),
-      await newProduct(cat.id, '20.00'),
-    ];
-    const g1 = await newGroup(p1, { min: 1, max: 2 }, [
-      ['Soya', '1.50', true],
-      ['Picante', '0.10', true],
-      ['Vieja', '9.00', false],
-    ]);
-    const g2 = await newGroup(p2, { min: 0, max: 1 }, [['Queso', '2.00', true]]);
-    const batch = [
-      {
-        productId: p1,
-        selections: [
-          {
-            groupId: g1.groupId,
-            modifierIds: [g1.optionIds[0] as string, g1.optionIds[1] as string],
-          },
-        ],
-      },
-      { productId: p1, selections: [] },
-      {
-        productId: p1,
-        selections: [{ groupId: g1.groupId, modifierIds: [g1.optionIds[2] as string] }],
-      },
-      {
-        productId: p2,
-        selections: [{ groupId: g2.groupId, modifierIds: [g2.optionIds[0] as string] }],
-      },
-      { productId: p3, selections: [] },
-      {
-        productId: p3,
-        selections: [{ groupId: g1.groupId, modifierIds: [g1.optionIds[0] as string] }],
-      },
-      { productId: randomUUID(), selections: [] },
-    ];
-    const { result, n } = await measure(() => modifiers.validateMany(batch));
-    expect(n).toBe(1);
-    expect(result[0]).toMatchObject({ status: 'OK', extraTotal: '1.60' });
-    expect(result[1]).toMatchObject({ status: 'INVALID' });
-    expect(result[2]).toMatchObject({ status: 'INVALID' });
-    expect(result[3]).toMatchObject({ status: 'OK', extraTotal: '2.00' });
-    expect(result[4]).toMatchObject({ status: 'OK', extraTotal: '0.00' });
-    expect(result[5]).toMatchObject({ status: 'INVALID' });
-    expect(result[6]).toEqual({ status: 'NOT_FOUND' });
-    for (const [i, item] of batch.slice(0, 6).entries()) {
-      const single = await modifiers.validate(item.productId, item.selections).then(
-        (r) => r.extraTotal,
-        () => null,
-      );
-      const many = result[i];
-      expect(many?.status === 'OK' ? many.extraTotal : null).toBe(single);
-    }
-    // Y la cotización completa: extras por unidad × cantidad.
-    const branch = await newBranch();
-    const q = await open.quote(
-      undefined,
-      body({
-        branchId: branch,
-        lines: [line(p1, 3, [{ groupId: g1.groupId, optionId: g1.optionIds[0], quantity: 1 }])],
-      }),
-    );
-    expect(q.lines[0]).toMatchObject({
-      status: 'OK',
-      extrasPerUnit: '1.50',
-      lineSubtotal: '124.50',
-    });
-    const bad = await open.quote(
-      undefined,
-      body({
-        branchId: branch,
-        lines: [line(p1, 1, [{ groupId: g1.groupId, optionId: g1.optionIds[2], quantity: 1 }])],
-      }),
-    );
-    expect(bad.lines[0]?.status).toBe('OPTION_UNAVAILABLE');
   });
 
   it('fila 9: OWN con flag apagado (defecto), encendido sin zona, general vs específica, zona inactiva y tarifa exacta', async (ctx) => {
@@ -681,17 +554,13 @@ describe.skipIf(!url || !ready)('Cotización de checkout contra PostgreSQL real'
     expect(stable(wrongBranch)).toBe(stable(unknown));
   });
 
-  it('fila 22: 30 líneas con extras, promoción y dirección no superan el presupuesto de consultas', async (ctx) => {
+  it('fila 22: 30 líneas con promoción y dirección no superan el presupuesto de consultas', async (ctx) => {
     skipUnlessReady(ctx);
     const branch = await newBranch(true, false);
     const cat = await newCategory('Presupuesto');
     const products = await Promise.all(
       Array.from({ length: 6 }, () => newProduct(cat.id, '25.00')),
     );
-    const g = await newGroup(products[0] as string, { min: 0, max: 2 }, [
-      ['A', '1.00', true],
-      ['B', '2.00', true],
-    ]);
     await prisma.branchDeliverySettings.upsert({
       where: { branchId: branch },
       create: { branchId: branch, ownDeliveryZonesEnabled: true },
@@ -712,11 +581,7 @@ describe.skipIf(!url || !ready)('Cotización de checkout contra PostgreSQL real'
       referenceNote: null,
     });
     const lines = Array.from({ length: 30 }, (_, i) =>
-      line(
-        products[i % 6] as string,
-        1 + (i % 3),
-        i % 6 === 0 ? [{ groupId: g.groupId, optionId: g.optionIds[0], quantity: 1 }] : [],
-      ),
+      line(products[i % 6] as string, 1 + (i % 3)),
     );
     const input = body({
       branchId: branch,
@@ -727,7 +592,7 @@ describe.skipIf(!url || !ready)('Cotización de checkout contra PostgreSQL real'
     const { result, n } = await measure(() => open.quote(owner, input));
     expect(result.lines).toHaveLength(30);
     expect(result.canProceed).toBe(true);
-    // presupuesto de la spec: horario(stub) 0 + ofertas 2 + extras 1 + candidatas 1 + dirección 2 + cobertura 2 = 8 (<= ~10)
+    // presupuesto de la spec: horario(stub) 0 + ofertas 2 + candidatas 1 + dirección 2 + cobertura 2 = 7 (<= ~10)
     expect(n).toBeLessThanOrEqual(10);
   });
 });

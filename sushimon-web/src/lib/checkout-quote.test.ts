@@ -23,14 +23,12 @@ const line = (over: Partial<CartLine> & Pick<CartLine, 'productId'>): CartLine =
   slug: over.productId,
   quantity: 1,
   note: '',
-  selections: [],
   display: {
     name: over.productId,
     imageUrl: null,
     unitCents: 5300,
     currency: 'GTQ',
     seenAt: 0,
-    options: [],
   },
   ...over,
 });
@@ -54,16 +52,12 @@ describe('F19 · huella canónica de las entradas', () => {
     expect(quoteFingerprint(inputs({ cart: a }))).toBe(quoteFingerprint(inputs({ cart: b })));
   });
 
-  it('cambia con sucursal, producto, cantidad, extras, modalidad, dirección, zona, proveedor y cupón', () => {
+  it('cambia con sucursal, producto, cantidad, modalidad, dirección, zona, proveedor y cupón', () => {
     const base = quoteFingerprint(inputs());
-    const sel = [{ groupId: 'g', optionId: 'o', quantity: 1 }];
     const variants: QuoteInputs[] = [
       inputs({ cart: toQuoteInput(state([line({ productId: 'a', quantity: 2 })], 'b2'))! }),
       inputs({ cart: toQuoteInput(state([line({ productId: 'z', quantity: 2 })]))! }),
       inputs({ cart: toQuoteInput(state([line({ productId: 'a', quantity: 3 })]))! }),
-      inputs({
-        cart: toQuoteInput(state([line({ productId: 'a', quantity: 2, selections: sel })]))!,
-      }),
       inputs({ fulfillment: { type: 'DELIVERY', municipalityId: 'm', zone: 'Zona 1' } }),
       inputs({ couponCode: 'X' }),
     ];
@@ -117,11 +111,7 @@ describe('F19 · cuerpo de la solicitud (sin importes)', () => {
     expect(Object.keys(body).sort()).toEqual(['cart', 'clientView', 'couponCode', 'fulfillment']);
     const json = JSON.stringify(body.cart) + JSON.stringify(body.fulfillment);
     expect(json).not.toMatch(/price|fee|total|discount/i);
-    expect(Object.keys(body.cart.lines[0]!).sort()).toEqual([
-      'productId',
-      'quantity',
-      'selections',
-    ]);
+    expect(Object.keys(body.cart.lines[0]!).sort()).toEqual(['productId', 'quantity']);
   });
 
   it('sin cupón ni pista las omite', () => {
@@ -129,22 +119,12 @@ describe('F19 · cuerpo de la solicitud (sin importes)', () => {
   });
 
   it('`toQuoteInput` cumple la forma de `CheckoutQuoteRequest.cart` (fila 23)', () => {
-    const cart = toQuoteInput(
-      state([
-        line({
-          productId: 'a',
-          quantity: 2,
-          selections: [{ groupId: 'g', optionId: 'o', quantity: 1 }],
-        }),
-      ]),
-    )!;
+    const cart = toQuoteInput(state([line({ productId: 'a', quantity: 2 })]))!;
     expect(Object.keys(cart).sort()).toEqual(['branchId', 'lines']);
     expect(cart.lines.length).toBeLessThanOrEqual(30);
     for (const l of cart.lines) {
-      expect(Object.keys(l).sort()).toEqual(['productId', 'quantity', 'selections']);
+      expect(Object.keys(l).sort()).toEqual(['productId', 'quantity']);
       expect(Number.isInteger(l.quantity) && l.quantity >= 1 && l.quantity <= 99).toBe(true);
-      for (const s of l.selections)
-        expect(Object.keys(s).sort()).toEqual(['groupId', 'optionId', 'quantity']);
     }
   });
 

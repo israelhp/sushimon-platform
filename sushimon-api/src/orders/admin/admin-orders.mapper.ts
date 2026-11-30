@@ -67,7 +67,6 @@ export function toDetail(
     contact: { fullName: detail.record.customerName, phone: detail.record.customerPhone },
     notes: base.notes,
     subtotal: base.subtotal,
-    extrasTotal: base.extrasTotal,
     discountTotal: base.discountTotal,
     deliveryFee: base.deliveryFee,
     // F24: resumen de pago con `registration` calculado para ESTE personal; sin sentencia adicional (sale de la fila del pedido).

@@ -11,7 +11,6 @@ import type { AdminBranchFilters } from '@/services/branches';
 import type { ClosureFilters } from '@/services/branch-schedule';
 import type { AdminStaffFilters } from '@/services/staff';
 import type { CategoryFilters } from '@/services/categories';
-import type { ModifierGroupFilters } from '@/services/modifiers';
 import type { BranchProductFilters } from '@/services/branch-products';
 import type { MediaFilters } from '@/services/media';
 import type { AdminPromotionFilters } from '@/services/promotions';
@@ -109,7 +108,7 @@ export const queryKeys = {
    */
   products: {
     all: ['products'] as const,
-    /** Prefijo de TODAS las fichas públicas (F12: los `modifierGroups` viajan en la ficha). */
+    /** Prefijo de TODAS las fichas públicas. */
     storeDetails: ['products', 'store', 'detail'] as const,
     storeDetail: (slug: string, branchId: string | null) =>
       ['products', 'store', 'detail', slug, branchId ?? 'none'] as const,
@@ -119,17 +118,6 @@ export const queryKeys = {
     adminDetail: (id: string) => ['products', 'admin', 'detail', id] as const,
     /** SIMULADO (solo mock): disponibilidad por sucursal, ilustración y textos en inglés de cada producto. */
     extras: ['products', 'extras'] as const,
-  },
-  /**
-   * F12 (spec 013): modificadores. `groupLists` = prefijo de las listas filtradas; `group(id)` = detalle con opciones;
-   * `product(id)` = grupos asociados a un producto. Toda mutación invalida `all` y las fichas públicas (`products.storeDetails`).
-   */
-  modifiers: {
-    all: ['modifiers'] as const,
-    groupLists: ['modifiers', 'groups'] as const,
-    groups: (filters: ModifierGroupFilters = {}) => ['modifiers', 'groups', filters] as const,
-    group: (id: string) => ['modifiers', 'group', id] as const,
-    product: (productId: string) => ['modifiers', 'product', productId] as const,
   },
   /** F13: matrices ADMIN. `byBranch` = por sucursal (con filtros); `byProduct` = por producto. Toda mutación invalida `all`. */
   branchProducts: {

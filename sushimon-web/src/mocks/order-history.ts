@@ -38,8 +38,6 @@ export function deriveRecord(draft: DraftOrder): PlacedOrderRecord {
       productName: l.name,
       quantity: l.quantity,
       unitPrice: money(l.unitPrice),
-      modifiers: [],
-      extrasPerUnit: '0.00',
       lineSubtotal: money(l.subtotal),
       discount: '0.00',
       lineTotal: money(l.subtotal),
@@ -60,7 +58,6 @@ export function deriveRecord(draft: DraftOrder): PlacedOrderRecord {
     },
     notes: draft.note || null,
     subtotal: money(draft.subtotal),
-    extrasTotal: '0.00',
     discountTotal: money(draft.discount),
     deliveryFee: money(draft.deliveryFee),
     total: money(draft.total),
@@ -74,7 +71,7 @@ export function deriveRecord(draft: DraftOrder): PlacedOrderRecord {
     ownerEmail: draft.customer.email.trim().toLowerCase(),
     tokens: [],
     derived: true,
-    lineRefs: draft.lines.map((l) => ({ productId: l.productId, modifiers: [] })),
+    lineRefs: draft.lines.map((l) => ({ productId: l.productId })),
   };
 }
 

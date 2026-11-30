@@ -9,7 +9,6 @@ import { CheckoutModule } from '../checkout/checkout.module.js';
 import { DbGate, splitGateBudget } from '../common/concurrency/db-gate.js';
 import type { Env } from '../config/env.js';
 import { privateNoStoreMiddleware } from '../common/http/cache-control.js';
-import { ModifiersModule } from '../modifiers/modifiers.module.js';
 import { ProductsModule } from '../products/products.module.js';
 import { AdminOrdersCommandsService } from './admin/admin-orders-commands.service.js';
 import { AdminOrdersQueryService } from './admin/admin-orders-query.service.js';
@@ -54,7 +53,6 @@ import { OrdersService } from './orders.service.js';
     // F23 (solo lectura): lectores de catálogo para la vista previa de «Volver a pedir».
     BranchProductsModule,
     BranchScheduleModule,
-    ModifiersModule,
     ProductsModule,
   ],
   controllers: [

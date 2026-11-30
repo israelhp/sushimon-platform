@@ -11,13 +11,11 @@ import {
   B,
   checkoutHarness,
   coverageResult,
-  groupRow,
   INACTIVE,
   MUNI_GUATEMALA,
   MUNI_MISSING,
   MUNI_MIXCO,
   mid,
-  optionRow,
   ownZone,
   P1,
   P2,
@@ -53,8 +51,6 @@ async function createApp(keys: TestKeys, h: Harness, overrides: { gate?: unknown
   const { PrismaService } = await import('../src/database/prisma.service.js');
   const { JWKS_RESOLVER } = await import('../src/auth/jwt-verifier.service.js');
   const { BranchOffersService } = await import('../src/branch-products/branch-offers.service.js');
-  const { ModifierSelectionService } =
-    await import('../src/modifiers/modifier-selection.service.js');
   const { PromotionCandidatesService } =
     await import('../src/promotions/promotion-candidates.service.js');
   const { BRANCH_AVAILABILITY_PORT } =
@@ -73,8 +69,6 @@ async function createApp(keys: TestKeys, h: Harness, overrides: { gate?: unknown
     .useValue(keys.jwks)
     .overrideProvider(BranchOffersService)
     .useValue(h.offers)
-    .overrideProvider(ModifierSelectionService)
-    .useValue(h.modifiers)
     .overrideProvider(PromotionCandidatesService)
     .useValue(h.candidates)
     .overrideProvider(BRANCH_AVAILABILITY_PORT)
@@ -97,7 +91,7 @@ async function createApp(keys: TestKeys, h: Harness, overrides: { gate?: unknown
 
 const cart = (over: Body = {}) => ({
   branchId: A,
-  lines: [{ productId: P1, quantity: 2, selections: [] }],
+  lines: [{ productId: P1, quantity: 2 }],
   ...over,
 });
 // ADR-0036: toda cotización es a domicilio (`PICKUP` => 400).
@@ -150,7 +144,6 @@ describe('POST /v1/checkout/quote (e2e, F19)', () => {
           'currency',
           'deliveryFee',
           'discountTotal',
-          'extrasTotal',
           'fulfillment',
           'lines',
           'notices',
@@ -277,32 +270,18 @@ describe('POST /v1/checkout/quote (e2e, F19)', () => {
       [
         'price en la línea',
         quoteBody({
-          cart: cart({ lines: [{ productId: P1, quantity: 1, selections: [], price: '1.00' }] }),
+          cart: cart({ lines: [{ productId: P1, quantity: 1, price: '1.00' }] }),
         }),
       ],
       [
         'unitPrice en la línea',
         quoteBody({
           cart: cart({
-            lines: [{ productId: P1, quantity: 1, selections: [], unitPrice: '1.00' }],
+            lines: [{ productId: P1, quantity: 1, unitPrice: '1.00' }],
           }),
         }),
       ],
       ['price en el carrito', quoteBody({ cart: cart({ price: '1.00' }) })],
-      [
-        'price en la selección',
-        quoteBody({
-          cart: cart({
-            lines: [
-              {
-                productId: P1,
-                quantity: 1,
-                selections: [{ groupId: mid(1), optionId: mid(2), quantity: 1, price: '0.00' }],
-              },
-            ],
-          }),
-        }),
-      ],
       [
         'fee en fulfillment',
         quoteBody({ fulfillment: { type: 'DELIVERY', municipalityId: MUNI_MIXCO, fee: '0.00' } }),
@@ -337,35 +316,15 @@ describe('POST /v1/checkout/quote (e2e, F19)', () => {
       ['sin fulfillment', { cart: cart() }],
       ['cuerpo vacío', {}],
       ['líneas vacías', quoteBody({ cart: cart({ lines: [] }) })],
-      [
-        'quantity 0',
-        quoteBody({ cart: cart({ lines: [{ productId: P1, quantity: 0, selections: [] }] }) }),
-      ],
-      [
-        'quantity 100',
-        quoteBody({ cart: cart({ lines: [{ productId: P1, quantity: 100, selections: [] }] }) }),
-      ],
+      ['quantity 0', quoteBody({ cart: cart({ lines: [{ productId: P1, quantity: 0 }] }) })],
+      ['quantity 100', quoteBody({ cart: cart({ lines: [{ productId: P1, quantity: 100 }] }) })],
       [
         'quantity decimal',
-        quoteBody({ cart: cart({ lines: [{ productId: P1, quantity: 1.5, selections: [] }] }) }),
-      ],
-      [
-        'quantity de selección 2',
-        quoteBody({
-          cart: cart({
-            lines: [
-              {
-                productId: P1,
-                quantity: 1,
-                selections: [{ groupId: mid(1), optionId: mid(2), quantity: 2 }],
-              },
-            ],
-          }),
-        }),
+        quoteBody({ cart: cart({ lines: [{ productId: P1, quantity: 1.5 }] }) }),
       ],
       [
         'productId no UUID',
-        quoteBody({ cart: cart({ lines: [{ productId: 'x', quantity: 1, selections: [] }] }) }),
+        quoteBody({ cart: cart({ lines: [{ productId: 'x', quantity: 1 }] }) }),
       ],
       ['branchId no UUID', quoteBody({ cart: cart({ branchId: 'x' }) })],
       ['cupón demasiado largo', quoteBody({ couponCode: 'x'.repeat(65) })],
@@ -383,7 +342,7 @@ describe('POST /v1/checkout/quote (e2e, F19)', () => {
             A +
             '","lines":[{"productId":"' +
             P1 +
-            '","quantity":1,"selections":[]}]},"fulfillment":{"type":"DELIVERY","municipalityId":"' +
+            '","quantity":1}]},"fulfillment":{"type":"DELIVERY","municipalityId":"' +
             MUNI_GUATEMALA +
             '"},"__proto__":{"x":1}}',
         ) as object,
@@ -392,21 +351,11 @@ describe('POST /v1/checkout/quote (e2e, F19)', () => {
       await post(body).expect(400);
     });
 
-    it('topes: 31 líneas, 201 unidades, 301 selecciones => 400 QUOTE_LIMITS_EXCEEDED', async () => {
-      const line = (quantity: number, n = 0) => ({
-        productId: P1,
-        quantity,
-        selections: Array.from({ length: n }, (_, i) => ({
-          groupId: mid(i),
-          optionId: mid(i + 500),
-          quantity: 1,
-        })),
-      });
+    it('topes: 31 líneas y 201 unidades => 400 QUOTE_LIMITS_EXCEEDED', async () => {
+      const line = (quantity: number) => ({ productId: P1, quantity });
       for (const lines of [
         Array.from({ length: 31 }, () => line(1)),
         [line(99), line(99), line(3)],
-        Array.from({ length: 11 }, () => line(1, 28)),
-        [line(1, 31)],
       ]) {
         const res = await post(quoteBody({ cart: cart({ lines }) })).expect(400);
         expect(res.body).toMatchObject({ code: 'QUOTE_LIMITS_EXCEEDED' });
@@ -457,8 +406,8 @@ describe('POST /v1/checkout/quote (e2e, F19)', () => {
         quoteBody({
           cart: cart({
             lines: [
-              { productId: P1, quantity: 1, selections: [] },
-              { productId: mid(900), quantity: 1, selections: [] },
+              { productId: P1, quantity: 1 },
+              { productId: mid(900), quantity: 1 },
             ],
           }),
         }),
@@ -471,33 +420,19 @@ describe('POST /v1/checkout/quote (e2e, F19)', () => {
       expect((res.body as { quote: { token: unknown } }).quote.token).toBeNull();
     });
 
-    it('extras, promoción y cupón se calculan en el servidor', async () => {
-      const g = mid(1);
-      h.modifiersRepo.seedGroup(groupRow(g, { minSelect: 1, maxSelect: 1 }), [
-        optionRow(mid(11), g, { extraPrice: '5.00' }),
-      ]);
-      h.modifiersRepo.seedProduct(P2, [g]);
+    it('promoción y cupón se calculan en el servidor', async () => {
       h.repo.seed({ code: 'SUSHI10', kind: 'PERCENT', value: '10.00' });
       const res = await post(
         quoteBody({
-          cart: cart({
-            lines: [
-              {
-                productId: P2,
-                quantity: 2,
-                selections: [{ groupId: g, optionId: mid(11), quantity: 1 }],
-              },
-            ],
-          }),
+          cart: cart({ lines: [{ productId: P2, quantity: 2 }] }),
           couponCode: 'sushi10',
         }),
       ).expect(200);
-      // 30.00 × 2 = 60.00 de producto; extras 5.00 × 2; 10 % solo sobre el producto (6.00)
+      // 30.00 × 2 = 60.00 de producto; 10 % de descuento (6.00)
       expect(res.body).toMatchObject({
-        subtotal: '70.00',
-        extrasTotal: '10.00',
+        subtotal: '60.00',
         discountTotal: '6.00',
-        total: '64.00',
+        total: '54.00',
         coupon: { status: 'APPLIED' },
       });
     });
@@ -711,7 +646,6 @@ describe('POST /v1/checkout/quote (e2e, F19)', () => {
       ['cart', { cart: null }],
       ['fulfillment', { fulfillment: null }],
       ['cart.lines', { cart: { branchId: A, lines: null } }],
-      ['selections', { cart: cart({ lines: [{ productId: P1, quantity: 1, selections: null }] }) }],
     ])('null en %s => 400 (sin 5xx), invitado y autenticado', async (_name, over) => {
       const token = await keys.sign();
       for (const t of [undefined, token]) {
@@ -760,7 +694,6 @@ describe('POST /v1/checkout/quote (e2e, F19)', () => {
       const lines = Array.from({ length: 31 }, () => ({
         productId: 'no-uuid',
         quantity: 'x',
-        selections: [],
       }));
       const res = await post(quoteBody({ cart: cart({ lines }) })).expect(400);
       expect(res.body).toMatchObject({ code: 'QUOTE_LIMITS_EXCEEDED' }); // gana al 400 de validación de cada línea

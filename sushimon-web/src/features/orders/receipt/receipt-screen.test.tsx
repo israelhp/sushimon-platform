@@ -32,21 +32,18 @@ const receipt = (over: Partial<OrderReceipt> = {}): OrderReceipt => ({
       productName: 'Dumplings',
       quantity: 2,
       unitPrice: '40.00',
-      modifiers: [{ name: 'Salsa extra', extraPrice: '3.00' }],
-      extrasPerUnit: '3.00',
-      lineSubtotal: '86.00',
+      lineSubtotal: '80.00',
       discount: '0.00',
-      lineTotal: '86.00',
+      lineTotal: '80.00',
       notes: 'Sin ajonjolí',
     },
   ],
   promotions: [],
   notes: null,
-  subtotal: '86.00',
-  extrasTotal: '6.00',
+  subtotal: '80.00',
   discountTotal: '0.00',
   deliveryFee: '0.00',
-  total: '86.00',
+  total: '80.00',
   payment: {
     method: 'CASH',
     status: 'PENDING',
@@ -80,7 +77,7 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 describe('Recibo (F23) · contenido', () => {
-  it('muestra marca, sucursal, número, fecha de Guatemala, líneas con extras y notas, totales en Q, pago honesto y la leyenda no fiscal', async () => {
+  it('muestra marca, sucursal, número, fecha de Guatemala, líneas y notas, totales en Q, pago honesto y la leyenda no fiscal', async () => {
     const view = await renderStore(<ReceiptScreen orderId={HISTORY} />, {
       wrapClient: receiptClient(() => receipt()),
     });
@@ -95,9 +92,8 @@ describe('Recibo (F23) · contenido', () => {
     expect(page).toHaveTextContent(/17 nov 2026/);
     expect(page).toHaveTextContent('hora de Guatemala');
     expect(page).toHaveTextContent('2 × Dumplings');
-    expect(page).toHaveTextContent('Salsa extra (+Q3.00)');
     expect(page).toHaveTextContent('Nota: Sin ajonjolí');
-    expect(screen.getByTestId('receipt-total')).toHaveTextContent('Q86.00');
+    expect(screen.getByTestId('receipt-total')).toHaveTextContent('Q80.00');
     // F24: pago en efectivo PENDIENTE: sin textos de dinero recibido.
     expect(screen.getByTestId('receipt-payment')).toHaveTextContent('Pago en efectivo: Pendiente');
     expect(screen.queryByTestId('payment-receipt')).not.toBeInTheDocument();
@@ -150,7 +146,6 @@ describe('Recibo (F23) · contenido', () => {
     const page = await screen.findByTestId('receipt');
     expect(page).toHaveTextContent('Happy Hour');
     expect(page).toHaveTextContent('−Q10.00');
-    expect(page).toHaveTextContent('Incluye extras: Q6.00');
   });
 
   it.each([
@@ -179,9 +174,9 @@ describe('Recibo (F23) · contenido', () => {
             method: 'CASH',
             status: 'PAID',
             paidAt: '2026-11-18T19:05:12.000Z',
-            amountPaid: '86.00',
+            amountPaid: '80.00',
             tendered: '100.00',
-            change: '14.00',
+            change: '20.00',
           },
         }),
       ),
@@ -202,9 +197,9 @@ describe('Recibo (F23) · contenido', () => {
             method: 'CASH',
             status: 'PAID',
             paidAt: '2026-11-18T19:05:12.000Z',
-            amountPaid: '86.00',
+            amountPaid: '80.00',
             tendered: '100.00',
-            change: '14.00',
+            change: '20.00',
           },
         }),
       ),
@@ -214,9 +209,9 @@ describe('Recibo (F23) · contenido', () => {
     expect(payment).toHaveTextContent('Pago en efectivo: Pagado');
     expect(screen.getByTestId('payment-paid-at')).toHaveTextContent('Pagado el');
     const rows = screen.getByTestId('payment-receipt');
-    expect(rows).toHaveTextContent(/Importe pagado.*86/);
+    expect(rows).toHaveTextContent(/Importe pagado.*80/);
     expect(rows).toHaveTextContent(/Efectivo recibido.*100/);
-    expect(rows).toHaveTextContent(/Cambio.*14/);
+    expect(rows).toHaveTextContent(/Cambio.*20/);
     expect(screen.getByTestId('receipt').textContent).not.toMatch(/recibido por|empleado/i);
   });
 

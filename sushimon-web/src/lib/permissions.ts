@@ -20,7 +20,6 @@ export type BackofficeScreen =
   | 'motoristas'
   | 'productos'
   | 'categorias'
-  | 'modificadores'
   | 'promociones'
   | 'banners'
   | 'sucursales'
@@ -36,7 +35,6 @@ export const SCREEN_PERMISSION: Readonly<Record<BackofficeScreen, StaffPermissio
   motoristas: 'riders.read',
   productos: 'catalog.read',
   categorias: 'catalog.read',
-  modificadores: 'catalog.read',
   promociones: 'promotions.read',
   banners: 'banners.read',
   sucursales: 'branches.read',
@@ -59,7 +57,6 @@ const HOME_ORDER: readonly BackofficeScreen[] = [
   'roles',
   'reportes',
   'categorias',
-  'modificadores',
 ];
 
 /**

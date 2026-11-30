@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import type { PublicModifierGroup } from '@/lib/data-access/models';
 import { cartInput } from '@/test/cart';
 import {
   CART_MAX_BYTES,
@@ -41,15 +40,6 @@ import {
 } from './cart-rules';
 
 const NOW = 1_800_000_000_000;
-const sel = (groupId: string, optionId: string) => ({ groupId, optionId, quantity: 1 });
-const opt = (groupId: string, optionId: string, extraCents: number, optionName = optionId) => ({
-  groupId,
-  optionId,
-  groupName: groupId,
-  optionName,
-  extraCents,
-});
-
 function must(state: CartState, input: AddToCartInput | AddToCartInput[], now = NOW): CartState {
   const r = addToCart(state, Array.isArray(input) ? input : [input], now);
   if (!r.ok) throw new Error(`rechazado: ${r.reason}`);
@@ -57,33 +47,23 @@ function must(state: CartState, input: AddToCartInput | AddToCartInput[], now = 
 }
 
 describe('lineId y clave canónica', () => {
-  it('es estable ante distinto orden de selecciones y de grupos (#8)', () => {
-    const a = computeLineId('p1', 'b1', 'nota', [
-      sel('g1', 'o1'),
-      sel('g2', 'o9'),
-      sel('g1', 'o2'),
-    ]);
-    const b = computeLineId('p1', 'b1', 'nota', [
-      sel('g1', 'o2'),
-      sel('g1', 'o1'),
-      sel('g2', 'o9'),
-    ]);
-    expect(a).toBe(b);
+  it('es estable para la misma entrada y con forma l1_ + 28 hex (#8)', () => {
+    const a = computeLineId('p1', 'b1', 'nota');
+    expect(a).toBe(computeLineId('p1', 'b1', 'nota'));
     expect(a).toMatch(/^l1_[0-9a-f]{28}$/);
   });
 
-  it('cambia con producto, sucursal, selecciones o nota; la nota ignora mayúsculas y espacios', () => {
-    const base = computeLineId('p1', 'b1', 'Sin picante', []);
-    expect(computeLineId('p1', 'b1', '  sin   PICANTE ', [])).toBe(base);
-    expect(computeLineId('p2', 'b1', 'Sin picante', [])).not.toBe(base);
-    expect(computeLineId('p1', 'b2', 'Sin picante', [])).not.toBe(base);
-    expect(computeLineId('p1', 'b1', 'Con picante', [])).not.toBe(base);
-    expect(computeLineId('p1', 'b1', 'Sin picante', [sel('g', 'o')])).not.toBe(base);
+  it('cambia con producto, sucursal o nota; la nota ignora mayúsculas y espacios', () => {
+    const base = computeLineId('p1', 'b1', 'Sin picante');
+    expect(computeLineId('p1', 'b1', '  sin   PICANTE ')).toBe(base);
+    expect(computeLineId('p2', 'b1', 'Sin picante')).not.toBe(base);
+    expect(computeLineId('p1', 'b2', 'Sin picante')).not.toBe(base);
+    expect(computeLineId('p1', 'b1', 'Con picante')).not.toBe(base);
   });
 
   it('la nota se normaliza (NFC, controles, espacios) y se corta a 140 puntos de código', () => {
     expect(normalizeNote('  a\u0000\n  b  ')).toBe('a b');
-    expect(normalizeNote('é')).toBe('é');
+    expect(normalizeNote('é')).toBe('é');
     expect(Array.from(normalizeNote('😀'.repeat(300)))).toHaveLength(140);
   });
 });
@@ -95,33 +75,9 @@ describe('agregar, unificar y separar (#2, #6, #7)', () => {
     expect(s.lines).toHaveLength(1);
     expect(s.lines[0]?.quantity).toBe(3);
     s = must(s, cartInput('dumplings', 1, 'sin salsa'));
-    s = must(
-      s,
-      cartInput('dumplings', 1, '', {
-        selections: [sel('g1', 'o1')],
-        options: [opt('g1', 'o1', 300)],
-      }),
-    );
-    expect(s.lines).toHaveLength(3);
-    expect(cartUnits(s.lines)).toBe(5);
+    expect(s.lines).toHaveLength(2);
+    expect(cartUnits(s.lines)).toBe(4);
     expect(s.branchId).toBe('sucursal-1');
-  });
-
-  it('el orden de selección no crea líneas distintas', () => {
-    const options = [opt('g1', 'o1', 0), opt('g2', 'o2', 0)];
-    let s = must(
-      EMPTY_CART,
-      cartInput('p', 1, '', { selections: [sel('g1', 'o1'), sel('g2', 'o2')], options }),
-    );
-    s = must(
-      s,
-      cartInput('p', 1, '', {
-        selections: [sel('g2', 'o2'), sel('g1', 'o1')],
-        options: [...options].reverse(),
-      }),
-    );
-    expect(s.lines).toHaveLength(1);
-    expect(s.lines[0]?.quantity).toBe(2);
   });
 
   it('rechaza otra sucursal (nunca mezcla ni vacía) y entradas inválidas', () => {
@@ -133,23 +89,6 @@ describe('agregar, unificar y separar (#2, #6, #7)', () => {
     expect(addToCart(s, [{ ...cartInput('x'), productId: 'a b' }], NOW)).toMatchObject({
       ok: false,
     });
-    // selección sin su opción de presentación
-    expect(
-      addToCart(s, [cartInput('x', 1, '', { selections: [sel('g', 'o')] })], NOW),
-    ).toMatchObject({ ok: false, reason: 'INVALID_INPUT' });
-    // selección repetida
-    expect(
-      addToCart(
-        s,
-        [
-          cartInput('x', 1, '', {
-            selections: [sel('g', 'o'), sel('g', 'o')],
-            options: [opt('g', 'o', 0), opt('g', 'o', 0)],
-          }),
-        ],
-        NOW,
-      ),
-    ).toMatchObject({ ok: false });
   });
 
   it('un carrito con otra sucursal no se mezcla ni siquiera dentro de un lote', () => {
@@ -218,22 +157,6 @@ describe('cantidades y topes (#9, #10, #23)', () => {
     expect(addToCart(u, [cartInput('c', 3)], NOW)).toEqual({ ok: false, reason: 'LIMIT_UNITS' });
     expect(CART_MAX_UNITS).toBe(200);
   });
-
-  it('30 selecciones por línea', () => {
-    const many = Array.from({ length: 31 }, (_, i) => sel(`g${i}`, `o${i}`));
-    expect(
-      addToCart(
-        EMPTY_CART,
-        [
-          cartInput('a', 1, '', {
-            selections: many,
-            options: many.map((m) => opt(m.groupId, m.optionId, 0)),
-          }),
-        ],
-        NOW,
-      ),
-    ).toEqual({ ok: false, reason: 'LIMIT_SELECTIONS' });
-  });
 });
 
 describe('dinero en centavos (#13, #14, #15)', () => {
@@ -247,25 +170,17 @@ describe('dinero en centavos (#13, #14, #15)', () => {
     expect(amountToCents('9999999.00')).toBeNull();
   });
 
-  it('subtotal con extras × cantidad y precisión (0.1 + 0.2, 3 × 33.33, extras 0.00)', () => {
+  it('subtotal × cantidad y precisión (0.1 + 0.2, 3 × 33.33)', () => {
     const s = must(EMPTY_CART, [
-      cartInput('a', 2, '', {
-        unitCents: 8500,
-        selections: [sel('g', 'o')],
-        options: [opt('g', 'o', 500)],
-      }),
+      cartInput('a', 2, '', { unitCents: 8500 }),
       cartInput('b', 3, '', { unitCents: 3333 }),
       cartInput('c', 1, '', { unitCents: 10 }),
       cartInput('d', 1, '', { unitCents: 20 }),
-      cartInput('e', 1, '', {
-        unitCents: 100,
-        selections: [sel('g', 'z')],
-        options: [opt('g', 'z', 0)],
-      }),
+      cartInput('e', 1, '', { unitCents: 100 }),
     ]);
-    expect(lineSubtotalCents(s.lines[0] as CartLine)).toBe((8500 + 500) * 2);
+    expect(lineSubtotalCents(s.lines[0] as CartLine)).toBe(8500 * 2);
     expect(lineSubtotalCents(s.lines[1] as CartLine)).toBe(9999);
-    expect(cartSubtotalCents(s.lines)).toBe(18000 + 9999 + 10 + 20 + 100);
+    expect(cartSubtotalCents(s.lines)).toBe(17000 + 9999 + 10 + 20 + 100);
     // 0.1 + 0.2 en flotante da 0.30000000000000004; en centavos es exacto
     expect(cartSubtotalCents(s.lines.slice(2, 4))).toBe(30);
     expect(Number.isInteger(cartSubtotalCents(s.lines))).toBe(true);
@@ -278,10 +193,7 @@ describe('dinero en centavos (#13, #14, #15)', () => {
 });
 
 describe('lectura estricta de monsushi-cart-v2 (#22 #23 #24 #25 #39)', () => {
-  const good = must(EMPTY_CART, [
-    cartInput('dumplings', 2),
-    cartInput('a', 1, 'nota', { selections: [sel('g', 'o')], options: [opt('g', 'o', 100)] }),
-  ]);
+  const good = must(EMPTY_CART, [cartInput('dumplings', 2), cartInput('a', 1, 'nota')]);
   const read = (raw: string | null, now = NOW) => parseCartV2(raw, now);
 
   it('ida y vuelta conserva el carrito y recalcula lineId', () => {
@@ -392,18 +304,6 @@ describe('lectura estricta de monsushi-cart-v2 (#22 #23 #24 #25 #39)', () => {
 
 // ── Revalidación por línea ───────────────────────────────────────────────────────────────────────────────
 
-const group = (over: Partial<PublicModifierGroup> = {}): PublicModifierGroup => ({
-  id: 'g1',
-  name: 'Salsa',
-  minSelect: 1,
-  maxSelect: 1,
-  required: true,
-  options: [
-    { id: 'o1', name: 'Ponzu', extraPrice: '0.00' },
-    { id: 'o2', name: 'Anguila', extraPrice: '2.50' },
-  ],
-  ...over,
-});
 const card = (over: Partial<LiveCard> = {}): LiveCard => ({
   productId: 'p',
   slug: 'p',
@@ -413,26 +313,15 @@ const card = (over: Partial<LiveCard> = {}): LiveCard => ({
   available: true,
   ...over,
 });
-const lineWith = (selectionIds: string[] = ['o1'], unitCents = 5300): CartLine => {
-  const selections = selectionIds.map((o) => sel('g1', o));
-  const s = must(
-    EMPTY_CART,
-    cartInput('p', 2, '', {
-      unitCents,
-      selections,
-      options: selectionIds.map((o) => opt('g1', o, o === 'o2' ? 250 : 0, o)),
-    }),
-  );
+const lineWith = (unitCents = 5300): CartLine => {
+  const s = must(EMPTY_CART, cartInput('p', 2, '', { unitCents }));
   return s.lines[0] as CartLine;
 };
 
 describe('evaluateLine (#18 #19 #20 #21)', () => {
-  it('OK cuando todo coincide (sin ficha se omiten los extras)', () => {
+  it('OK cuando todo coincide', () => {
     const line = lineWith();
-    expect(
-      evaluateLine(line, { card: card({ name: 'p' }), detail: { groups: [group()] } }).status,
-    ).toBe('OK');
-    expect(evaluateLine(line, { card: card(), detail: null }).status).toBe('OK');
+    expect(evaluateLine(line, { card: card({ name: 'p' }), detail: null }).status).toBe('OK');
   });
 
   it('agotado, no vendido y 404', () => {
@@ -444,60 +333,15 @@ describe('evaluateLine (#18 #19 #20 #21)', () => {
     expect(evaluateLine(line, { card: null, detail: DETAIL_NOT_FOUND }).status).toBe('NOT_FOUND');
   });
 
-  it('grupo quitado, obligatorio nuevo sin selección, mínimo y máximo violados → MODIFIER_INVALID', () => {
-    const line = lineWith();
-    expect(evaluateLine(line, { card: card(), detail: { groups: [] } }).status).toBe(
-      'MODIFIER_INVALID',
-    );
-    const noSel = must(EMPTY_CART, cartInput('p', 1, '', { unitCents: 5300 })).lines[0] as CartLine;
-    expect(evaluateLine(noSel, { card: card(), detail: { groups: [group()] } }).status).toBe(
-      'MODIFIER_INVALID',
-    );
-    expect(
-      evaluateLine(lineWith(['o1', 'o2']), { card: card(), detail: { groups: [group()] } }).status,
-    ).toBe('MODIFIER_INVALID'); // máximo 1
-    expect(
-      evaluateLine(lineWith(['o1']), {
-        card: card(),
-        detail: { groups: [group({ minSelect: 2, maxSelect: 2 })] },
-      }).status,
-    ).toBe('MODIFIER_INVALID'); // mínimo 2
-  });
-
-  it('opción eliminada → OPTION_UNAVAILABLE sin tocar las selecciones', () => {
-    const line = lineWith(['o2']);
-    const g = group({ options: [{ id: 'o1', name: 'Ponzu', extraPrice: '0.00' }] });
-    const r = evaluateLine(line, { card: card(), detail: { groups: [g] } });
-    expect(r.status).toBe('OPTION_UNAVAILABLE');
-    expect(line.selections).toEqual([sel('g1', 'o2')]);
-  });
-
   it('precio cambiado: aviso con antes → ahora, parche con lo vigente y sin bloquear', () => {
-    const line = lineWith(['o2'], 5000); // 5000 + 250 = 5250
-    const r = evaluateLine(line, {
-      card: card({ priceCents: 5300 }),
-      detail: { groups: [group()] },
-    });
+    const line = lineWith(5000);
+    const r = evaluateLine(line, { card: card({ priceCents: 5300 }), detail: null });
     expect(r).toMatchObject({
       status: 'PRICE_CHANGED',
-      liveUnitCents: 5550,
-      previousUnitCents: 5250,
+      liveUnitCents: 5300,
+      previousUnitCents: 5000,
     });
     expect(r.patch?.unitCents).toBe(5300);
-    const extraChanged = evaluateLine(lineWith(['o2'], 5300), {
-      card: card(),
-      detail: {
-        groups: [
-          group({
-            options: [
-              { id: 'o2', name: 'Anguila', extraPrice: '3.00' },
-              { id: 'o1', name: 'Ponzu', extraPrice: '0.00' },
-            ],
-          }),
-        ],
-      },
-    });
-    expect(extraChanged.status).toBe('PRICE_CHANGED'); // cambió el extra
     // aplicar el parche deja el aviso hasta «Entendido»
     const state = must(EMPTY_CART, cartInput('p', 2, '', { unitCents: 5000 }));
     const l = state.lines[0] as CartLine;
@@ -508,9 +352,6 @@ describe('evaluateLine (#18 #19 #20 #21)', () => {
       priceChange: { fromCents: 5000 },
     });
     expect(patched.updatedAt).toBe(state.updatedAt); // la revalidación no renueva el TTL
-    expect(applyPatches(patched, ev.patch ? [ev.patch] : [], NOW + 2)).toBe(
-      patched === patched ? patched : patched,
-    );
     const again = evaluateLine(patched.lines[0] as CartLine, {
       card: card({ priceCents: 5300 }),
       detail: null,
@@ -549,8 +390,6 @@ describe('«Continuar» (#31)', () => {
     ['idle', { revalidation: 'idle' }, 'PENDING'],
     ['error', { revalidation: 'error' }, 'ERROR'],
     ['línea agotada', { statuses: ['OK', 'UNAVAILABLE'] }, 'INVALID_LINES'],
-    ['modificador', { statuses: ['MODIFIER_INVALID'] }, 'INVALID_LINES'],
-    ['opción', { statuses: ['OPTION_UNAVAILABLE'] }, 'INVALID_LINES'],
     ['no encontrado', { statuses: ['NOT_FOUND'] }, 'INVALID_LINES'],
     ['inactivo', { statuses: ['INACTIVE'] }, 'INVALID_LINES'],
     ['otra sucursal (línea)', { statuses: ['BRANCH_MISMATCH'] }, 'INVALID_LINES'],
@@ -568,25 +407,19 @@ describe('planBranchSwitch (#17)', () => {
     cartInput('agotado', 1),
     cartInput('nuevo-no-vendido', 1),
     cartInput('sin-ficha', 1),
-    cartInput('extra-viejo', 1, '', {
-      selections: [sel('g1', 'o9')],
-      options: [opt('g1', 'o9', 0)],
-    }),
   ]);
   const cards = new Map<string, LiveCard>([
     ['ok', card({ productId: 'ok', slug: 'ok', name: 'ok', priceCents: 5000 })],
     ['caro', card({ productId: 'caro', slug: 'caro', name: 'caro', priceCents: 4500 })],
     ['agotado', card({ productId: 'agotado', slug: 'agotado', name: 'agotado', available: false })],
     ['sin-ficha', card({ productId: 'sin-ficha', slug: 'sin-ficha', name: 'sin-ficha' })],
-    ['extra-viejo', card({ productId: 'extra-viejo', slug: 'extra-viejo', name: 'extra-viejo' })],
   ]);
-  const details = new Map<string, { groups: PublicModifierGroup[] } | typeof DETAIL_NOT_FOUND>([
-    ['ok', { groups: [] }],
-    ['caro', { groups: [] }],
-    ['agotado', { groups: [] }],
-    ['nuevo-no-vendido', { groups: [] }],
+  const details = new Map<string, typeof DETAIL_NOT_FOUND | null>([
+    ['ok', null],
+    ['caro', null],
+    ['agotado', null],
+    ['nuevo-no-vendido', null],
     ['sin-ficha', DETAIL_NOT_FOUND],
-    ['extra-viejo', { groups: [group()] }],
   ]);
 
   it('no está listo sin menú o sin alguna ficha: no afirma nada', () => {
@@ -594,7 +427,7 @@ describe('planBranchSwitch (#17)', () => {
     expect(planBranchSwitch(state, 'b2', { cards, details: new Map() }).ready).toBe(false);
   });
 
-  it('plan por línea: se mantiene, cambia de precio, agotado, no vendido, inexistente y extra viejo', () => {
+  it('plan por línea: se mantiene, cambia de precio, agotado, no vendido e inexistente', () => {
     const plan = planBranchSwitch(state, 'b2', { cards, details });
     expect(plan.ready).toBe(true);
     const by = Object.fromEntries(plan.items.map((i, n) => [state.lines[n]?.productId, i]));
@@ -607,9 +440,8 @@ describe('planBranchSwitch (#17)', () => {
     expect(by['agotado']).toMatchObject({ outcome: 'REMOVE', status: 'UNAVAILABLE' });
     expect(by['nuevo-no-vendido']).toMatchObject({ outcome: 'REMOVE', status: 'INACTIVE' });
     expect(by['sin-ficha']).toMatchObject({ outcome: 'REMOVE', status: 'NOT_FOUND' });
-    expect(by['extra-viejo']).toMatchObject({ outcome: 'REMOVE', status: 'OPTION_UNAVAILABLE' });
     expect(plan.keepCount).toBe(2);
-    expect(plan.removeCount).toBe(4);
+    expect(plan.removeCount).toBe(3);
   });
 
   it('el plan NO modifica el carrito; confirmar conserva solo las válidas, recalcula lineId y deja el aviso de precio', () => {
@@ -619,7 +451,7 @@ describe('planBranchSwitch (#17)', () => {
     const next = applyBranchSwitch(state, plan, NOW + 5);
     expect(next.branchId).toBe('b2');
     expect(next.lines.map((l) => l.productId)).toEqual(['ok', 'caro']);
-    expect(next.lines[0]?.lineId).toBe(computeLineId('ok', 'b2', '', []));
+    expect(next.lines[0]?.lineId).toBe(computeLineId('ok', 'b2', ''));
     expect(next.lines[1]?.display).toMatchObject({
       unitCents: 4500,
       priceChange: { fromCents: 4000 },
@@ -635,32 +467,18 @@ describe('planBranchSwitch (#17)', () => {
 
 describe('toQuoteInput (#32 #33)', () => {
   const state = must(EMPTY_CART, [
-    cartInput('zeta', 1, 'a', {
-      unitCents: 100,
-      selections: [sel('g2', 'o2'), sel('g1', 'o1')],
-      options: [opt('g2', 'o2', 5), opt('g1', 'o1', 7)],
-    }),
-    cartInput('zeta', 2, 'b', {
-      selections: [sel('g1', 'o1'), sel('g2', 'o2')],
-      options: [opt('g1', 'o1', 7), opt('g2', 'o2', 5)],
-    }),
+    cartInput('zeta', 1, 'a', { unitCents: 100 }),
+    cartInput('zeta', 2, 'b'),
     cartInput('alfa', 3),
   ]);
 
-  it('solo ids y cantidades, fusiona configuraciones iguales y ordena de forma determinista', () => {
+  it('solo ids y cantidades, fusiona líneas del mismo producto y ordena de forma determinista', () => {
     const q = toQuoteInput(state);
     const expected: CartQuoteInput = {
       branchId: 'sucursal-1',
       lines: [
-        { productId: 'alfa', quantity: 3, selections: [] },
-        {
-          productId: 'zeta',
-          quantity: 3,
-          selections: [
-            { groupId: 'g1', optionId: 'o1', quantity: 1 },
-            { groupId: 'g2', optionId: 'o2', quantity: 1 },
-          ],
-        },
+        { productId: 'alfa', quantity: 3 },
+        { productId: 'zeta', quantity: 3 },
       ],
     };
     expect(q).toEqual(expected);
@@ -680,7 +498,7 @@ describe('toQuoteInput (#32 #33)', () => {
     expect(toQuoteInput({ ...state, lines: [...state.lines].reverse() })).toEqual(expected);
   });
 
-  it('null si está vacío, sin sucursal, de otra sucursal que la esperada o una configuración suma > 99', () => {
+  it('null si está vacío, sin sucursal, de otra sucursal que la esperada o un producto suma > 99', () => {
     expect(toQuoteInput(EMPTY_CART)).toBeNull();
     expect(toQuoteInput({ ...state, branchId: null })).toBeNull();
     expect(toQuoteInput(state, { expectedBranchId: 'sucursal-2' })).toBeNull();
@@ -693,14 +511,9 @@ describe('toQuoteInput (#32 #33)', () => {
     const q = toQuoteInput(state) as CartQuoteInput;
     expect(Object.keys(q).sort()).toEqual(['branchId', 'lines']);
     for (const line of q.lines) {
-      expect(Object.keys(line).sort()).toEqual(['productId', 'quantity', 'selections']);
+      expect(Object.keys(line).sort()).toEqual(['productId', 'quantity']);
       expect(line.quantity).toBeGreaterThanOrEqual(1);
       expect(line.quantity).toBeLessThanOrEqual(99);
-      expect(line.selections.length).toBeLessThanOrEqual(30);
-      for (const s of line.selections) {
-        expect(Object.keys(s).sort()).toEqual(['groupId', 'optionId', 'quantity']);
-        expect(s.quantity).toBe(1);
-      }
     }
   });
 });
@@ -739,22 +552,10 @@ describe('seguridad y saneado (S1, S4, S5)', () => {
   });
 
   it('S4: un importe NO canónico del servidor no cae al guardado: marca error de datos', () => {
-    const line = lineWith(['o2']);
-    const bad = group({
-      options: [
-        { id: 'o1', name: 'Ponzu', extraPrice: '0.00' },
-        { id: 'o2', name: 'Anguila', extraPrice: '2,5' },
-      ],
-    });
-    expect(evaluateLine(line, { card: card(), detail: { groups: [bad] } })).toMatchObject({
-      dataError: true,
-    });
+    const line = lineWith();
     expect(evaluateLine(line, { card: card({ priceCents: null }), detail: null })).toMatchObject({
       dataError: true,
     });
-    expect(
-      evaluateLine(line, { card: card(), detail: { groups: [group()] } }).dataError,
-    ).toBeUndefined();
   });
 
   it('S4: los nombres vigentes también se limpian al actualizar la presentación', () => {

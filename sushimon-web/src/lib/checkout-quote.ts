@@ -8,14 +8,14 @@ import type {
   CheckoutQuoteRequest,
 } from '@/lib/data-access/models';
 import { ApiError } from '@/lib/data-access/errors';
-import { sortSelections, type CartLine, type CartQuoteInput } from '@/lib/cart-rules';
+import type { CartLine, CartQuoteInput } from '@/lib/cart-rules';
 
 /**
  * F19 (spec 020, ADR-0025) — Reglas PURAS de la cotización de checkout en la web: huella canónica de las entradas, cuerpo de la
  * solicitud, vista del cliente, vigencia, clasificación de errores y códigos estables. Sin React ni red.
  *
  * El SERVIDOR es la autoridad del dinero: aquí NO se calcula ningún importe definitivo. La huella solo identifica las ENTRADAS
- * (sucursal, líneas, selecciones, modalidad, dirección, proveedor, cupón); `clientView` queda fuera (es una pista, no una entrada).
+ * (sucursal, líneas, modalidad, dirección, proveedor, cupón); `clientView` queda fuera (es una pista, no una entrada).
  */
 
 export type CourierProvider = components['schemas']['CourierProvider'];
@@ -57,18 +57,11 @@ const fulfillmentKey = (f: CheckoutFulfillmentInput): string =>
 
 /**
  * Huella canónica de las entradas: la MISMA entrada produce la MISMA cadena (las líneas ya vienen ordenadas por `toQuoteInput`) y
- * cualquier cambio de sucursal, producto, cantidad, extra, modalidad, dirección, proveedor o cupón la cambia. No incluye
+ * cualquier cambio de sucursal, producto, cantidad, modalidad, dirección, proveedor o cupón la cambia. No incluye
  * `clientView` ni textos de presentación. Es la clave de TanStack Query: nunca se reutiliza la respuesta de otra huella.
  */
 export function quoteFingerprint(inputs: QuoteInputs): string {
-  const lines = inputs.cart.lines
-    .map((l) => {
-      const selections = l.selections
-        .map((s) => `${s.groupId}:${s.optionId}:${s.quantity}`)
-        .join(',');
-      return `${l.productId}x${l.quantity}[${selections}]`;
-    })
-    .join(';');
+  const lines = inputs.cart.lines.map((l) => `${l.productId}x${l.quantity}`).join(';');
   return [
     `b:${inputs.cart.branchId}`,
     `l:${lines}`,
@@ -87,17 +80,10 @@ export function buildQuoteRequest(inputs: QuoteInputs): CheckoutQuoteRequest {
   };
 }
 
-/** Clave estable de una configuración (producto + selecciones) para emparejar líneas del carrito con las cotizadas. */
-export const configKey = (
-  productId: string,
-  selections: readonly { groupId: string; optionId: string }[],
-): string =>
-  `${productId}|${sortSelections(selections)
-    .map((s) => `${s.groupId}:${s.optionId}`)
-    .join(',')}`;
+/** Clave estable de una línea (el producto) para emparejar líneas del carrito con las cotizadas. */
+export const configKey = (productId: string): string => productId;
 
-export const quoteLineKey = (line: CheckoutQuoteLine): string =>
-  configKey(line.productId, line.modifiers);
+export const quoteLineKey = (line: CheckoutQuoteLine): string => configKey(line.productId);
 
 /**
  * Pista `clientView` (NO autoritativa): el precio unitario de producto que el cliente VIO por cada línea cotizada (`index` de
@@ -110,12 +96,12 @@ export function buildClientView(
 ): CheckoutClientView | undefined {
   const seen = new Map<string, number>();
   for (const line of cartLines) {
-    const key = configKey(line.productId, line.selections);
+    const key = configKey(line.productId);
     if (!seen.has(key)) seen.set(key, line.display.unitCents);
   }
   const lines: { index: number; unitPrice: string }[] = [];
   quoteCart.lines.forEach((l, index) => {
-    const cents = seen.get(configKey(l.productId, l.selections));
+    const cents = seen.get(configKey(l.productId));
     if (cents !== undefined && Number.isSafeInteger(cents) && cents >= 0) {
       lines.push({ index, unitPrice: centsToMoney(cents) });
     }
@@ -138,13 +124,7 @@ export function quoteTtlMs(quote: CheckoutQuote): number | null {
 
 // ── Códigos estables ─────────────────────────────────────────────────────────────────────────────────────
 
-export const LINE_BLOCKER_CODES = [
-  'UNAVAILABLE',
-  'INACTIVE',
-  'NOT_FOUND',
-  'MODIFIER_INVALID',
-  'OPTION_UNAVAILABLE',
-] as const;
+export const LINE_BLOCKER_CODES = ['UNAVAILABLE', 'INACTIVE', 'NOT_FOUND'] as const;
 export const FULFILLMENT_BLOCKER_CODES = [
   'ADDRESS_INCOMPLETE',
   'DELIVERY_UNAVAILABLE',

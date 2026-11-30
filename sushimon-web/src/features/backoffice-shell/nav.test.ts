@@ -8,7 +8,7 @@ const screensOf = (grants: Grants) =>
 const grantsOf = (userId: string) => demoStaffFromSeed(userId).grants;
 
 describe('menú por permisos (grants del contexto administrativo)', () => {
-  it('administrador ve las 13 pantallas en 3 secciones', () => {
+  it('administrador ve las 12 pantallas en 3 secciones', () => {
     expect(screensOf(grantsOf('u1'))).toEqual([
       'panel',
       'pedidos',
@@ -16,7 +16,6 @@ describe('menú por permisos (grants del contexto administrativo)', () => {
       'motoristas',
       'productos',
       'categorias',
-      'modificadores',
       'promociones',
       'banners',
       'sucursales',
@@ -31,7 +30,7 @@ describe('menú por permisos (grants del contexto administrativo)', () => {
     ]);
   });
 
-  it('encargado ve operación, productos, categorías y extras (lectura, F10/F12), su sucursal, usuarios, roles (lectura) y reportes', () => {
+  it('encargado ve operación, productos, categorías (lectura, F10), su sucursal, usuarios, roles (lectura) y reportes', () => {
     expect(screensOf(grantsOf('u2'))).toEqual([
       'panel',
       'pedidos',
@@ -39,7 +38,6 @@ describe('menú por permisos (grants del contexto administrativo)', () => {
       'motoristas',
       'productos',
       'categorias',
-      'modificadores',
       'sucursales',
       'usuarios',
       'roles',

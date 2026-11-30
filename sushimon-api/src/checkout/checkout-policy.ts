@@ -5,7 +5,6 @@ import type {
   CourierProvider,
   DeliveryCoverageResult,
 } from '../delivery-coverage/coverage.types.js';
-import type { ModifierSelectionBatchResult } from '../modifiers/modifiers.types.js';
 import type {
   CheckoutBlockerDto,
   CheckoutDeliveryOptionDto,
@@ -14,7 +13,7 @@ import type {
 /**
  * Reglas PURAS de la cotización de checkout (F19, spec 020, ADR-0025). Sin I/O ni reloj: estados de línea, topes de la
  * entrada, forma de `fulfillment` y evaluación de la entrega por proveedor. Las reglas de dominio (precio efectivo,
- * extras, descuentos, horario, cobertura) NO se reimplementan aquí: viven en F08/F09/F12/F13/F15.
+ * descuentos, horario, cobertura) NO se reimplementan aquí: viven en F08/F09/F13/F15.
  */
 
 // ---------- topes (P43) ----------
@@ -22,8 +21,6 @@ import type {
 export const MAX_LINES = 30;
 export const MAX_LINE_QUANTITY = 99;
 export const MAX_UNITS = 200;
-export const MAX_SELECTIONS_PER_LINE = 30;
-export const MAX_SELECTIONS_TOTAL = 300;
 export const MAX_BODY_BYTES = 64 * 1024;
 /** Vigencia fija de la cotización (P39). */
 export const QUOTE_TTL_SECONDS = 600;
@@ -33,7 +30,6 @@ export const quoteLimitsExceeded = (message: string) =>
 
 export interface LimitedLine {
   quantity: number;
-  selections: readonly unknown[];
 }
 
 /** 400 `QUOTE_LIMITS_EXCEEDED` si se supera algún tope de la entrada. Mensajes fijos (sin eco de la entrada). */
@@ -41,18 +37,10 @@ export function assertQuoteLimits(lines: readonly LimitedLine[]): void {
   if (lines.length > MAX_LINES)
     throw quoteLimitsExceeded(`Máximo ${MAX_LINES} líneas por cotización`);
   let units = 0;
-  let selections = 0;
   for (const line of lines) {
-    if (line.selections.length > MAX_SELECTIONS_PER_LINE) {
-      throw quoteLimitsExceeded(`Máximo ${MAX_SELECTIONS_PER_LINE} selecciones por línea`);
-    }
     units += line.quantity;
-    selections += line.selections.length;
   }
   if (units > MAX_UNITS) throw quoteLimitsExceeded(`Máximo ${MAX_UNITS} unidades por cotización`);
-  if (selections > MAX_SELECTIONS_TOTAL) {
-    throw quoteLimitsExceeded(`Máximo ${MAX_SELECTIONS_TOTAL} selecciones por cotización`);
-  }
 }
 
 // ---------- forma de `fulfillment` ----------
@@ -88,43 +76,26 @@ export function assertFulfillmentShape(f: FulfillmentInput): void {
 
 // ---------- líneas ----------
 
-export type LineStatus =
-  | 'OK'
-  | 'PRICE_CHANGED'
-  | 'UNAVAILABLE'
-  | 'INACTIVE'
-  | 'NOT_FOUND'
-  | 'MODIFIER_INVALID'
-  | 'OPTION_UNAVAILABLE';
+export type LineStatus = 'OK' | 'PRICE_CHANGED' | 'UNAVAILABLE' | 'INACTIVE' | 'NOT_FOUND';
 
 export const isPurchasable = (status: LineStatus): boolean =>
   status === 'OK' || status === 'PRICE_CHANGED';
 
-/** Violaciones de F12 que significan «una opción (o su grupo) ya no está disponible». */
-const OPTION_UNAVAILABLE_CODES = new Set(['MODIFIER_INACTIVE', 'MODIFIER_NOT_IN_GROUP']);
-
 /**
- * Estado de una línea. Precedencia: NOT_FOUND > INACTIVE > UNAVAILABLE > OPTION_UNAVAILABLE > MODIFIER_INVALID >
- * PRICE_CHANGED > OK. `clientUnitCents` (lo que VIO el cliente) solo puede producir `PRICE_CHANGED`: nunca cambia importes.
+ * Estado de una línea. Precedencia: NOT_FOUND > INACTIVE > UNAVAILABLE > PRICE_CHANGED > OK. `clientUnitCents` (lo que VIO el cliente) solo puede producir `PRICE_CHANGED`: nunca cambia importes.
  */
 export function classifyLine(input: {
   offer: BranchOfferInspection | undefined;
-  extras: ModifierSelectionBatchResult | undefined;
   /** Precio efectivo vigente en centavos (solo si la línea existe). */
   effectiveUnitCents: number | null;
   clientUnitCents: number | null;
 }): LineStatus {
-  const { offer, extras } = input;
-  if (!offer || offer.state === 'UNKNOWN' || !extras || extras.status === 'NOT_FOUND') {
+  const { offer } = input;
+  if (!offer || offer.state === 'UNKNOWN') {
     return 'NOT_FOUND';
   }
   if (offer.state === 'HIDDEN') return 'INACTIVE';
   if (offer.state === 'SOLD_OUT') return 'UNAVAILABLE';
-  if (extras.status === 'INVALID') {
-    return extras.violations.some((v) => OPTION_UNAVAILABLE_CODES.has(v.code))
-      ? 'OPTION_UNAVAILABLE'
-      : 'MODIFIER_INVALID';
-  }
   if (
     input.clientUnitCents !== null &&
     input.effectiveUnitCents !== null &&

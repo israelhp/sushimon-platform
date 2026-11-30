@@ -1,6 +1,4 @@
 import type { components } from '@sushimon/contracts';
-import { validateSelection, type ModifierSelection } from '@/lib/modifier-rules';
-import type { PublicModifierGroup } from '@/lib/data-access/models';
 import { safeMediaUrl } from '@/lib/product-rules';
 
 /**
@@ -8,15 +6,15 @@ import { safeMediaUrl } from '@/lib/product-rules';
  * CENTAVOS ENTEROS, lectura estricta de `monsushi-cart-v2`, revalidación por línea, plan de cambio de sucursal y la entrada de
  * cotización de F19 (`toQuoteInput`). Sin React ni red: las usan el store (`features/cart`) y las pruebas.
  *
- * Separación de datos: la CONFIANZA (`productId`, `quantity`, `selections`, `branchId` del carrito) es lo único que sale hacia el
- * servidor; la PRESENTACIÓN (`display`: nombre, imagen, precio provisional, nombres de opciones) solo sirve para pintar y NUNCA es
+ * Separación de datos: la CONFIANZA (`productId`, `quantity`, `branchId` del carrito) es lo único que sale hacia el
+ * servidor; la PRESENTACIÓN (`display`: nombre, imagen, precio provisional) solo sirve para pintar y NUNCA es
  * autoridad. Todo importe es una estimación: el servidor recalcula (F19). Las promociones jamás se restan aquí.
  */
 
 // ── Claves, topes y TTL (valores PROVISIONALES: P30/P31, sin confirmar con negocio) ───────────────────────────────
 
 export const CART_STORAGE_KEY = 'monsushi-cart-v2';
-/** Carrito anterior (UI First): no se migra (sin sucursal, extras ni slug); se descarta con aviso único (P38). */
+/** Carrito anterior (UI First): no se migra (sin sucursal ni slug); se descarta con aviso único (P38). */
 export const LEGACY_CART_STORAGE_KEY = 'monsushi-cart-v1';
 /** Vigencia desde la ÚLTIMA EDICIÓN del usuario (la revalidación no la renueva). */
 export const CART_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -26,13 +24,10 @@ export const MAX_QUANTITY = 99;
 export const MAX_NOTE_LENGTH = 140;
 export const CART_MAX_LINES = 30;
 export const CART_MAX_UNITS = 200;
-export const CART_MAX_SELECTIONS = 30;
 /** Tamaño máximo del JSON guardado; más = documento corrupto. */
 export const CART_MAX_BYTES = 64 * 1024;
 /** Tope de un importe (centavos) al leer: 999 999.00. */
 export const CART_MAX_CENTS = 99_999_900;
-/** `CartQuoteSelectionInput.quantity` admite 1 (F12: cada opción se elige 0 o 1 vez; P36). */
-export const CART_OPTION_MAX_QUANTITY = 1;
 
 const ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
 const SLUG_PATTERN = /^[A-Za-z0-9_-]{1,100}$/;
@@ -43,30 +38,15 @@ const AMOUNT_PATTERN = /^(\d{1,6})\.(\d{2})$/;
 
 // ── Tipos ────────────────────────────────────────────────────────────────────────────────────────────────
 
-export interface CartSelection {
-  groupId: string;
-  optionId: string;
-  quantity: number;
-}
-
-export interface CartOptionDisplay {
-  groupId: string;
-  optionId: string;
-  groupName: string;
-  optionName: string;
-  extraCents: number;
-}
-
 export interface CartLineDisplay {
   name: string;
   imageUrl: string | null;
-  /** Precio EFECTIVO provisional de la sucursal, SIN extras (centavos enteros). */
+  /** Precio EFECTIVO provisional de la sucursal (centavos enteros). */
   unitCents: number;
   currency: 'GTQ';
   /** Instante (ms) en que se vio ese precio. */
   seenAt: number;
-  options: CartOptionDisplay[];
-  /** Precio por unidad (con extras) anterior a la última actualización automática, pendiente de «Entendido». */
+  /** Precio por unidad anterior a la última actualización automática, pendiente de «Entendido». */
   priceChange?: { fromCents: number } | null;
 }
 
@@ -77,7 +57,6 @@ export interface CartLine {
   quantity: number;
   /** Observaciones (≤ 140, no cambian el precio): viajan al pedido (F20), NO a la cotización (P35). */
   note: string;
-  selections: CartSelection[];
   display: CartLineDisplay;
 }
 
@@ -103,7 +82,6 @@ export type CartRejection =
   | 'LIMIT_QUANTITY'
   | 'LIMIT_LINES'
   | 'LIMIT_UNITS'
-  | 'LIMIT_SELECTIONS'
   | 'BRANCH_MISMATCH'
   | 'NOT_FOUND';
 
@@ -118,7 +96,6 @@ export interface AddToCartInput {
   branchId: string;
   quantity: number;
   note?: string;
-  selections: readonly CartSelection[];
   display: Omit<CartLineDisplay, 'currency' | 'seenAt' | 'priceChange'> & { seenAt?: number };
 }
 
@@ -136,36 +113,12 @@ export function normalizeNote(note: string): string {
 
 const compare = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
-/** Selecciones ordenadas por `groupId` y luego `optionId` (comparación binaria): independiente del orden en que se eligieron. */
-export function sortSelections<T extends { groupId: string; optionId: string }>(
-  selections: readonly T[],
-): T[] {
-  return [...selections].sort(
-    (a, b) => compare(a.groupId, b.groupId) || compare(a.optionId, b.optionId),
-  );
-}
-
-const selectionKey = (selections: readonly CartSelection[]): string =>
-  sortSelections(selections)
-    .map((s) => `${s.groupId}:${s.optionId}:${s.quantity}`)
-    .join(',');
-
 /**
- * Clave canónica de una línea: producto | sucursal | nota (minúsculas para COMPARAR, JSON para que ningún carácter la parta) |
- * selecciones ordenadas. Los ids están restringidos a `[A-Za-z0-9_-]`, así que `|` y `,` no se confunden con los datos.
+ * Clave canónica de una línea: producto | sucursal | nota (minúsculas para COMPARAR, JSON para que ningún carácter la parta).
+ * Los ids están restringidos a `[A-Za-z0-9_-]`, así que `|` no se confunde con los datos.
  */
-export function canonicalKey(
-  productId: string,
-  branchId: string,
-  note: string,
-  selections: readonly CartSelection[],
-): string {
-  return [
-    productId,
-    branchId,
-    JSON.stringify(normalizeNote(note).toLowerCase()),
-    selectionKey(selections),
-  ].join('|');
+export function canonicalKey(productId: string, branchId: string, note: string): string {
+  return [productId, branchId, JSON.stringify(normalizeNote(note).toLowerCase())].join('|');
 }
 
 /** Hash no criptográfico de 53 bits (cyrb53). La colisión es despreciable con ≤ 30 líneas; no es un secreto. */
@@ -185,13 +138,8 @@ function hash53(text: string, seed: number): number {
 }
 
 /** `lineId` determinista (`l1_` + dos hashes de 53 bits con semillas distintas ≈ 106 bits). Se RECALCULA siempre al leer. */
-export function computeLineId(
-  productId: string,
-  branchId: string,
-  note: string,
-  selections: readonly CartSelection[],
-): string {
-  const key = canonicalKey(productId, branchId, note, selections);
+export function computeLineId(productId: string, branchId: string, note: string): string {
+  const key = canonicalKey(productId, branchId, note);
   const part = (seed: number) => hash53(key, seed).toString(16).padStart(14, '0');
   return `l1_${part(0)}${part(0x9e3779b1)}`;
 }
@@ -209,23 +157,11 @@ export function amountToCents(amount: string): number | null {
 const isCents = (n: unknown): n is number =>
   typeof n === 'number' && Number.isSafeInteger(n) && n >= 0 && n <= CART_MAX_CENTS;
 
-/** Extras por unidad: Σ extraCents × cantidad de la selección (centavos enteros). */
-export function lineExtrasCents(line: Pick<CartLine, 'selections' | 'display'>): number {
-  return line.selections.reduce((sum, s) => {
-    const option = line.display.options.find(
-      (o) => o.groupId === s.groupId && o.optionId === s.optionId,
-    );
-    return sum + (option?.extraCents ?? 0) * s.quantity;
-  }, 0);
-}
+/** Precio por unidad (centavos). */
+export const lineUnitCents = (line: Pick<CartLine, 'display'>): number => line.display.unitCents;
 
-/** Precio por unidad con extras (centavos). */
-export const lineUnitCents = (line: Pick<CartLine, 'selections' | 'display'>): number =>
-  line.display.unitCents + lineExtrasCents(line);
-
-export const lineSubtotalCents = (
-  line: Pick<CartLine, 'selections' | 'display' | 'quantity'>,
-): number => lineUnitCents(line) * line.quantity;
+export const lineSubtotalCents = (line: Pick<CartLine, 'display' | 'quantity'>): number =>
+  lineUnitCents(line) * line.quantity;
 
 /** Subtotal ESTIMADO (provisional): suma de subtotales de línea. No incluye envío, propinas, impuestos ni descuentos. */
 export const cartSubtotalCents = (lines: readonly CartLine[]): number =>
@@ -262,68 +198,7 @@ const isText = (v: unknown): v is string => typeof v === 'string' && cleanText(v
 export const isValidQuantity = (n: unknown): n is number =>
   typeof n === 'number' && Number.isInteger(n) && n >= 1 && n <= MAX_QUANTITY;
 
-function parseSelections(value: unknown): CartSelection[] | null {
-  if (!Array.isArray(value) || value.length > CART_MAX_SELECTIONS) return null;
-  const seen = new Set<string>();
-  const out: CartSelection[] = [];
-  for (const raw of value) {
-    if (!isPlainObject(raw) || !isId(raw.groupId) || !isId(raw.optionId)) return null;
-    const quantity = raw.quantity;
-    if (
-      typeof quantity !== 'number' ||
-      !Number.isInteger(quantity) ||
-      quantity < 1 ||
-      quantity > CART_OPTION_MAX_QUANTITY
-    ) {
-      return null;
-    }
-    const key = `${raw.groupId}:${raw.optionId}`;
-    if (seen.has(key)) return null;
-    seen.add(key);
-    out.push({ groupId: raw.groupId, optionId: raw.optionId, quantity });
-  }
-  return sortSelections(out);
-}
-
-function parseOptions(
-  value: unknown,
-  selections: readonly CartSelection[],
-): CartOptionDisplay[] | null {
-  if (!Array.isArray(value) || value.length !== selections.length) return null;
-  const byKey = new Map<string, CartOptionDisplay>();
-  for (const raw of value) {
-    if (
-      !isPlainObject(raw) ||
-      !isId(raw.groupId) ||
-      !isId(raw.optionId) ||
-      !isText(raw.groupName) ||
-      !isText(raw.optionName) ||
-      !isCents(raw.extraCents)
-    ) {
-      return null;
-    }
-    byKey.set(`${raw.groupId}:${raw.optionId}`, {
-      groupId: raw.groupId,
-      optionId: raw.optionId,
-      groupName: cleanText(raw.groupName),
-      optionName: cleanText(raw.optionName),
-      extraCents: raw.extraCents,
-    });
-  }
-  // Cada selección tiene exactamente su opción de presentación (y viceversa).
-  const ordered: CartOptionDisplay[] = [];
-  for (const s of selections) {
-    const option = byKey.get(`${s.groupId}:${s.optionId}`);
-    if (!option) return null;
-    ordered.push(option);
-  }
-  return byKey.size === ordered.length ? ordered : null;
-}
-
-function parseDisplay(
-  value: unknown,
-  selections: readonly CartSelection[],
-): CartLineDisplay | null {
+function parseDisplay(value: unknown): CartLineDisplay | null {
   if (!isPlainObject(value) || !isText(value.name) || value.currency !== 'GTQ') return null;
   if (!isCents(value.unitCents)) return null;
   const seenAt = value.seenAt;
@@ -331,8 +206,6 @@ function parseDisplay(
   const image = value.imageUrl;
   if (image !== null && (typeof image !== 'string' || image.length > IMAGE_URL_MAX)) return null;
   const imageUrl = image === null ? null : safeMediaUrl(image);
-  const options = parseOptions(value.options, selections);
-  if (!options) return null;
   let priceChange: { fromCents: number } | null = null;
   if (value.priceChange !== undefined && value.priceChange !== null) {
     if (!isPlainObject(value.priceChange) || !isCents(value.priceChange.fromCents)) return null;
@@ -344,7 +217,6 @@ function parseDisplay(
     unitCents: value.unitCents,
     currency: 'GTQ',
     seenAt,
-    options,
     priceChange,
   };
 }
@@ -355,18 +227,17 @@ function parseLine(raw: unknown, branchId: string): CartLine | null {
   if (typeof raw.slug !== 'string' || !SLUG_PATTERN.test(raw.slug)) return null;
   if (!isValidQuantity(raw.quantity)) return null;
   if (typeof raw.note !== 'string' || raw.note.length > MAX_NOTE_LENGTH * 2) return null;
-  const selections = parseSelections(raw.selections);
-  if (!selections) return null;
-  const display = parseDisplay(raw.display, selections);
+  // Una línea guardada con extras (función retirada) no se puede honrar: se descarta.
+  if (Array.isArray(raw.selections) && raw.selections.length > 0) return null;
+  const display = parseDisplay(raw.display);
   if (!display) return null;
   const note = normalizeNote(raw.note);
   return {
-    lineId: computeLineId(raw.productId, branchId, note, selections),
+    lineId: computeLineId(raw.productId, branchId, note),
     productId: raw.productId,
     slug: raw.slug,
     quantity: raw.quantity,
     note,
-    selections,
     display,
   };
 }
@@ -441,7 +312,7 @@ export function parseCartV2(raw: string | null, now: number): CartParseResult {
   const accepted: CartLine[] = [];
   const quoteTotals = new Map<string, number>();
   for (const line of merged.values()) {
-    const key = quoteKey(line);
+    const key = line.productId;
     const total = (quoteTotals.get(key) ?? 0) + line.quantity;
     if (total > MAX_QUANTITY) {
       dropped++;
@@ -487,9 +358,6 @@ export function legacyCartHadLines(raw: string | null): boolean {
 
 // ── Mutaciones (puras: devuelven un estado nuevo o el motivo del rechazo) ────────────────────────────────
 
-const quoteKey = (line: Pick<CartLine, 'productId' | 'selections'>): string =>
-  `${line.productId}|${selectionKey(line.selections)}`;
-
 function normalizeInput(
   input: AddToCartInput,
   now: number,
@@ -498,11 +366,6 @@ function normalizeInput(
     return 'INVALID_INPUT';
   }
   if (!isValidQuantity(input.quantity)) return 'INVALID_QUANTITY';
-  if (input.selections.length > CART_MAX_SELECTIONS) return 'LIMIT_SELECTIONS';
-  const selections = parseSelections(input.selections);
-  if (!selections) return 'INVALID_INPUT';
-  const options = parseOptions(input.display.options, selections);
-  if (!options) return 'INVALID_INPUT';
   const imageUrl =
     input.display.imageUrl === null || input.display.imageUrl.length > IMAGE_URL_MAX
       ? null
@@ -515,14 +378,12 @@ function normalizeInput(
     slug: input.slug,
     quantity: input.quantity,
     note: normalizeNote(input.note ?? ''),
-    selections,
     display: {
       name,
       imageUrl,
       unitCents: input.display.unitCents,
       currency: 'GTQ',
       seenAt: input.display.seenAt ?? now,
-      options,
       priceChange: null,
     },
   };
@@ -537,7 +398,7 @@ const touched = (lines: CartLine[], branchId: string | null, now: number): CartS
 });
 
 /**
- * Agrega una o varias líneas (todas o ninguna). Configuración idéntica (producto, sucursal, nota, selecciones) = se UNIFICA sumando
+ * Agrega una o varias líneas (todas o ninguna). Configuración idéntica (producto, sucursal, nota) = se UNIFICA sumando
  * cantidad; distinta = línea nueva. Un tope excedido se RECHAZA (nunca se recorta en silencio). Con `replace` parte de un carrito
  * vacío (p. ej. «repetir pedido» en modo reemplazar). Otra sucursal que la del carrito no vacío = `BRANCH_MISMATCH`: la política
  * (`planBranchSwitch`) decide, nunca se mezclan sucursales ni se vacía solo.
@@ -560,12 +421,7 @@ export function addToCart(
       return { ok: false, reason: 'BRANCH_MISMATCH' };
     }
     branchId = input.branchId;
-    const lineId = computeLineId(
-      normalized.productId,
-      input.branchId,
-      normalized.note,
-      normalized.selections,
-    );
+    const lineId = computeLineId(normalized.productId, input.branchId, normalized.note);
     const index = lines.findIndex((l) => l.lineId === lineId);
     if (index >= 0) {
       const current = lines[index] as CartLine;
@@ -583,7 +439,7 @@ export function addToCart(
       lines = [...lines, { lineId, ...normalized }];
     }
     lastId = lineId;
-    const group = lines.filter((l) => quoteKey(l) === quoteKey(normalized));
+    const group = lines.filter((l) => l.productId === normalized.productId);
     if (cartUnits(group) > MAX_QUANTITY) return { ok: false, reason: 'LIMIT_QUANTITY' };
     if (cartUnits(lines) > CART_MAX_UNITS) return { ok: false, reason: 'LIMIT_UNITS' };
   }
@@ -602,7 +458,7 @@ export function setLineQuantity(
   if (quantity === 0) return removeLine(state, lineId, now);
   if (!isValidQuantity(quantity)) return { ok: false, reason: 'INVALID_QUANTITY' };
   const lines = state.lines.map((l) => (l.lineId === lineId ? { ...l, quantity } : l));
-  const group = lines.filter((l) => quoteKey(l) === quoteKey(line));
+  const group = lines.filter((l) => l.productId === line.productId);
   if (cartUnits(group) > MAX_QUANTITY) return { ok: false, reason: 'LIMIT_QUANTITY' };
   if (cartUnits(lines) > CART_MAX_UNITS) return { ok: false, reason: 'LIMIT_UNITS' };
   return { ok: true, state: touched(lines, state.branchId, now), lineId, merged: false };
@@ -666,7 +522,6 @@ export function restoreLine(
         branchId,
         quantity: line.quantity,
         note: line.note,
-        selections: line.selections,
         display: line.display,
       },
     ],
@@ -715,7 +570,7 @@ export const clearCart = (now: number): CartState => ({
   lines: [],
 });
 
-// ── Revalidación por línea (precio, disponibilidad y extras vigentes de la sucursal) ─────────────────────────
+// ── Revalidación por línea (precio y disponibilidad vigentes de la sucursal) ─────────────────────────
 
 export const LINE_STATUSES = [
   'OK',
@@ -723,8 +578,6 @@ export const LINE_STATUSES = [
   'UNAVAILABLE',
   'INACTIVE',
   'NOT_FOUND',
-  'MODIFIER_INVALID',
-  'OPTION_UNAVAILABLE',
   'BRANCH_MISMATCH',
 ] as const;
 export type LineStatus = (typeof LINE_STATUSES)[number];
@@ -734,8 +587,6 @@ export const BLOCKING_STATUSES: ReadonlySet<LineStatus> = new Set([
   'UNAVAILABLE',
   'INACTIVE',
   'NOT_FOUND',
-  'MODIFIER_INVALID',
-  'OPTION_UNAVAILABLE',
   'BRANCH_MISMATCH',
 ]);
 export const isBlockingStatus = (status: LineStatus): boolean => BLOCKING_STATUSES.has(status);
@@ -752,30 +603,24 @@ export interface LiveCard {
   available: boolean;
 }
 
-/** Ficha pública (F12/F17): grupos ofrecibles con sus opciones activas. */
-export interface LiveDetail {
-  groups: readonly PublicModifierGroup[];
-}
-
 /** La ficha dio 404 `PRODUCT_NOT_FOUND` (no existe, está inactivo o su categoría no es visible). */
 export const DETAIL_NOT_FOUND = 'NOT_FOUND' as const;
-export type LiveDetailState = LiveDetail | typeof DETAIL_NOT_FOUND | null;
+export type LiveDetailState = typeof DETAIL_NOT_FOUND | null;
 
-/** Datos de presentación vigentes que la revalidación escribe en la línea (nunca las selecciones). */
+/** Datos de presentación vigentes que la revalidación escribe en la línea. */
 export interface LinePatch {
   lineId: string;
   unitCents: number;
   name: string;
   imageUrl: string | null;
-  options: CartOptionDisplay[];
 }
 
 export interface LineEvaluation {
   lineId: string;
   status: LineStatus;
-  /** Precio por unidad (con extras) vigente, si se pudo determinar. */
+  /** Precio por unidad vigente, si se pudo determinar. */
   liveUnitCents: number | null;
-  /** Precio por unidad (con extras) que el cliente vio antes, si cambió. */
+  /** Precio por unidad que el cliente vio antes, si cambió. */
   previousUnitCents: number | null;
   /** Qué actualizar en la línea (solo si hay diferencias y la línea no está bloqueada). */
   patch: LinePatch | null;
@@ -785,9 +630,8 @@ export interface LineEvaluation {
 
 /**
  * Evalúa UNA línea con lo vigente de la sucursal. `card = null` = el producto no está en el menú de la sucursal (`INACTIVE`);
- * `detail = null` = la ficha aún no se cargó (se omiten las reglas de extras). Orden de severidad: sucursal distinta, no
- * encontrado, inactivo, agotado, extras inválidos, opción ya no disponible, precio cambiado. Las selecciones del cliente NUNCA
- * se modifican: solo se informa. Las reglas de mínimo/máximo son las de `validateSelection` (F12).
+ * `detail = NOT_FOUND` = la ficha dio 404. Orden de severidad: sucursal distinta, no encontrado, inactivo, agotado, precio
+ * cambiado. La cantidad y la nota del cliente NUNCA se modifican: solo se informa.
  */
 export function evaluateLine(
   line: CartLine,
@@ -796,75 +640,18 @@ export function evaluateLine(
   const base = { lineId: line.lineId, liveUnitCents: null, previousUnitCents: null, patch: null };
   if (live.branchMismatch) return { ...base, status: 'BRANCH_MISMATCH' };
   if (live.detail === DETAIL_NOT_FOUND) return { ...base, status: 'NOT_FOUND' };
-  const { card, detail } = live;
+  const { card } = live;
   if (!card) return { ...base, status: 'INACTIVE' };
   if (!card.available) return { ...base, status: 'UNAVAILABLE' };
   if (card.priceCents === null) return { ...base, status: 'OK', dataError: true };
   const cardName = cleanText(card.name) || line.display.name;
-  let dataError = false;
 
-  let optionGone = false;
-  let modifierInvalid = false;
-  let options = line.display.options;
-  if (detail) {
-    const groups = new Map(detail.groups.map((g) => [g.id, g]));
-    options = [];
-    for (const s of line.selections) {
-      const group = groups.get(s.groupId);
-      const option = group?.options.find((o) => o.id === s.optionId);
-      const stored = line.display.options.find(
-        (o) => o.groupId === s.groupId && o.optionId === s.optionId,
-      ) as CartOptionDisplay;
-      if (!group) {
-        modifierInvalid = true;
-        options.push(stored);
-      } else if (!option) {
-        optionGone = true;
-        options.push(stored);
-      } else {
-        const priceCents = amountToCents(option.extraPrice);
-        // Importe no canónico del servidor: NO se cae en silencio al guardado; la revalidación queda en error.
-        if (priceCents === null) dataError = true;
-        options.push({
-          groupId: s.groupId,
-          optionId: s.optionId,
-          groupName: cleanText(group.name) || stored.groupName,
-          optionName: cleanText(option.name) || stored.optionName,
-          extraCents: priceCents ?? stored.extraCents,
-        });
-      }
-    }
-    const structured: ModifierSelection[] = [];
-    for (const s of line.selections) {
-      const entry = structured.find((x) => x.groupId === s.groupId);
-      if (entry) entry.modifierIds.push(s.optionId);
-      else structured.push({ groupId: s.groupId, modifierIds: [s.optionId] });
-    }
-    // Si una opción desapareció, el motivo es ESE (los mínimos/máximos que de ahí se deriven no se reportan aparte).
-    if (!modifierInvalid && !optionGone && !validateSelection(detail.groups, structured).ok) {
-      modifierInvalid = true;
-    }
-  }
-  if (modifierInvalid) return { ...base, status: 'MODIFIER_INVALID' };
-  if (optionGone) return { ...base, status: 'OPTION_UNAVAILABLE' };
-  if (dataError) return { ...base, status: 'OK', dataError: true };
-
-  const extras = line.selections.reduce(
-    (sum, s) =>
-      sum +
-      (options.find((o) => o.groupId === s.groupId && o.optionId === s.optionId)?.extraCents ?? 0) *
-        s.quantity,
-    0,
-  );
-  const liveUnit = card.priceCents + extras;
+  const liveUnit = card.priceCents;
   const storedUnit = lineUnitCents(line);
   const marker = line.display.priceChange?.fromCents ?? null;
   const changedNow = liveUnit !== storedUnit;
   const differs =
-    changedNow ||
-    line.display.name !== cardName ||
-    line.display.imageUrl !== card.imageUrl ||
-    JSON.stringify(options) !== JSON.stringify(line.display.options);
+    changedNow || line.display.name !== cardName || line.display.imageUrl !== card.imageUrl;
   return {
     lineId: line.lineId,
     status: changedNow || marker !== null ? 'PRICE_CHANGED' : 'OK',
@@ -876,13 +663,12 @@ export function evaluateLine(
           unitCents: card.priceCents,
           name: cardName,
           imageUrl: card.imageUrl,
-          options,
         }
       : null,
   };
 }
 
-/** Escribe lo vigente en la presentación (nunca en `selections`/`quantity`/`note`) sin tocar `updatedAt`. Idempotente. */
+/** Escribe lo vigente en la presentación (nunca en `quantity`/`note`) sin tocar `updatedAt`. Idempotente. */
 export function applyPatches(
   state: CartState,
   patches: readonly LinePatch[],
@@ -901,7 +687,6 @@ export function applyPatches(
         name: patch.name,
         imageUrl: patch.imageUrl,
         unitCents: patch.unitCents,
-        options: patch.options,
         priceChange: line.display.priceChange ?? null,
       },
     };
@@ -973,7 +758,8 @@ export interface BranchSwitchLive {
   /** Menú de la sucursal NUEVA por `productId` (`null` = aún no cargó). */
   cards: ReadonlyMap<string, LiveCard> | null;
   /** Fichas de la sucursal NUEVA por `slug` (ausente = aún no cargó). */
-  details: ReadonlyMap<string, LiveDetail | typeof DETAIL_NOT_FOUND>;
+  /** `null` = la ficha cargó; `DETAIL_NOT_FOUND` = 404. */
+  details: ReadonlyMap<string, LiveDetailState>;
 }
 
 export type PlanOutcome = 'KEEP' | 'KEEP_PRICE_CHANGED' | 'REMOVE';
@@ -983,7 +769,7 @@ export interface PlanItem {
   outcome: PlanOutcome;
   /** Por qué se quita o qué cambió (`OK` si se mantiene igual). */
   status: LineStatus;
-  /** Precio por unidad (con extras) en la sucursal anterior y en la nueva (`null` si se quita). */
+  /** Precio por unidad en la sucursal anterior y en la nueva (`null` si se quita). */
   beforeUnitCents: number;
   afterUnitCents: number | null;
   patch: LinePatch | null;
@@ -1000,7 +786,7 @@ export interface BranchSwitchPlan {
 
 /**
  * Plan de cambio de sucursal, por línea: se mantiene, cambió de precio (antes → ahora), o se quita (agotado, no vendido, producto
- * inexistente, extra o grupo inexistente / selección inválida). Función pura y SIN efectos: el carrito no cambia hasta que el
+ * inexistente). Función pura y SIN efectos: el carrito no cambia hasta que el
  * cliente confirma (`applyBranchSwitch`). Nunca decide por el cliente ni vacía en silencio.
  */
 export function planBranchSwitch(
@@ -1071,13 +857,12 @@ export function applyBranchSwitch(
         name: item.patch.name,
         imageUrl: item.patch.imageUrl,
         unitCents: item.patch.unitCents,
-        options: item.patch.options,
         seenAt: now,
       };
     }
     const after = lineUnitCents(next);
     if (after !== before) next.display.priceChange = { fromCents: before };
-    next.lineId = computeLineId(next.productId, plan.targetBranchId, next.note, next.selections);
+    next.lineId = computeLineId(next.productId, plan.targetBranchId, next.note);
     lines.push(next);
   }
   return touched(lines, plan.targetBranchId, now);
@@ -1089,10 +874,9 @@ export type CartQuoteInput = components['schemas']['CartQuoteInput'];
 
 /**
  * Entrada de la cotización (F19, `CartQuoteInput` del contrato): SOLO ids y cantidades, SIN precios, nombres, imágenes ni notas.
- * Fusiona líneas de igual configuración (producto + selecciones; la nota no cambia el precio), ordena selecciones por
- * `groupId, optionId` y líneas por `productId` y clave canónica de selecciones (orden determinista). `selections[].quantity` = 1
- * (F12). Devuelve `null` si el carrito está vacío, no tiene sucursal, es de una sucursal distinta de `expectedBranchId` (si se
- * indica) o una configuración suma más de 99. **F19 debe pasar SIEMPRE `expectedBranchId`** (la sucursal del modo de pedido): sin él no
+ * Fusiona líneas del mismo producto (la nota no cambia el precio) y ordena las líneas por `productId` (orden determinista).
+ * Devuelve `null` si el carrito está vacío, no tiene sucursal, es de una sucursal distinta de `expectedBranchId` (si se
+ * indica) o un producto suma más de 99. **F19 debe pasar SIEMPRE `expectedBranchId`** (la sucursal del modo de pedido): sin él no
  * se comprueba que el carrito sea de la sucursal elegida. NO exige UUID: con el adaptador mock los ids no lo
  * son; la API de F19 los valida.
  */
@@ -1104,30 +888,17 @@ export function toQuoteInput(
   if (options.expectedBranchId !== undefined && options.expectedBranchId !== state.branchId) {
     return null;
   }
-  const grouped = new Map<
-    string,
-    { productId: string; selections: CartSelection[]; quantity: number; key: string }
-  >();
+  const grouped = new Map<string, { productId: string; quantity: number }>();
   for (const line of state.lines) {
-    const selections = sortSelections(line.selections).map((s) => ({ ...s, quantity: 1 }));
-    const key = `${line.productId}|${selectionKey(selections)}`;
-    const entry = grouped.get(key);
+    const entry = grouped.get(line.productId);
     if (entry) entry.quantity += line.quantity;
-    else grouped.set(key, { productId: line.productId, selections, quantity: line.quantity, key });
+    else grouped.set(line.productId, { productId: line.productId, quantity: line.quantity });
   }
   const merged = [...grouped.values()];
   if (merged.some((m) => m.quantity > MAX_QUANTITY)) return null;
-  merged.sort((a, b) => compare(a.productId, b.productId) || compare(a.key, b.key));
+  merged.sort((a, b) => compare(a.productId, b.productId));
   return {
     branchId: state.branchId,
-    lines: merged.map((m) => ({
-      productId: m.productId,
-      quantity: m.quantity,
-      selections: m.selections.map((s) => ({
-        groupId: s.groupId,
-        optionId: s.optionId,
-        quantity: s.quantity,
-      })),
-    })),
+    lines: merged.map((m) => ({ productId: m.productId, quantity: m.quantity })),
   };
 }

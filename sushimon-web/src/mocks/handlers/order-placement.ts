@@ -316,7 +316,6 @@ function buildDetail(
   const promotions = new Map<string, number>();
   const lines: OrderDetailLine[] = quote.lines.map((l) => {
     const product = store.products.find((p) => p.id === l.productId);
-    const names = new Map(store.modifiers.map((m) => [m.id, m.name]));
     if (l.promotionId) {
       promotions.set(
         l.promotionId,
@@ -327,11 +326,6 @@ function buildDetail(
       productName: product?.name ?? l.productId,
       quantity: l.quantity,
       unitPrice: l.unitPrice ?? '0.00',
-      modifiers: l.modifiers.map((m) => ({
-        name: names.get(m.optionId) ?? m.optionId,
-        extraPrice: m.extraPrice,
-      })),
-      extrasPerUnit: l.extrasPerUnit ?? '0.00',
       lineSubtotal: l.lineSubtotal ?? '0.00',
       discount: l.discount ?? '0.00',
       lineTotal: l.lineTotal ?? '0.00',
@@ -365,7 +359,6 @@ function buildDetail(
     contact: { fullName: contact.fullName, phoneMasked: `****${contact.phone.slice(-4)}` },
     notes: parsed.notes || null,
     subtotal: quote.subtotal ?? '0.00',
-    extrasTotal: quote.extrasTotal ?? '0.00',
     discountTotal: quote.discountTotal ?? '0.00',
     deliveryFee: quote.deliveryFee ?? '0.00',
     total: quote.total ?? '0.00',
@@ -405,7 +398,7 @@ function buildDraft(
       name: l.productName,
       quantity: l.quantity,
       note: '',
-      unitPrice: cents(l.unitPrice) + cents(l.extrasPerUnit),
+      unitPrice: cents(l.unitPrice),
       subtotal: cents(l.lineSubtotal),
     })),
     subtotal: cents(detail.subtotal),
@@ -620,11 +613,8 @@ export const createPlacedOrder: Handler = (req): OrderCreated => {
     draftId,
     ownerEmail,
     tokens: [],
-    // F23: ids de producto y de opción del snapshot (en el orden de `detail.lines`/`modifiers`), para «Volver a pedir».
-    lineRefs: fresh.lines.map((l) => ({
-      productId: l.productId,
-      modifiers: l.modifiers.map((m) => ({ modifierId: m.optionId })),
-    })),
+    // F23: id de producto del snapshot (en el orden de `detail.lines`), para «Volver a pedir».
+    lineRefs: fresh.lines.map((l) => ({ productId: l.productId })),
   };
   store.placedOrders.unshift(record);
   store.orderIdempotency[`${scope}|${key}`] = { requestHash, orderId: id };

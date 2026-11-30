@@ -191,21 +191,20 @@ model Category {
 
 /// F11 (0012). CHECK de sku/slug/nombre/longitudes/precio solo en SQL.
 model Product {
-  id                String                 @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  sku               String?                @unique
-  categoryId        String                 @map("category_id") @db.Uuid
-  slug              String                 @unique
+  id                String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  sku               String?            @unique
+  categoryId        String             @map("category_id") @db.Uuid
+  slug              String             @unique
   name              String
   description       String?
-  basePrice         Decimal                @map("base_price") @db.Decimal(12, 2)
-  active            Boolean                @default(true)
-  createdAt         DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  basePrice         Decimal            @map("base_price") @db.Decimal(12, 2)
+  active            Boolean            @default(true)
+  createdAt         DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
   /// La mantiene la API en el UPDATE (sin trigger).
-  updatedAt         DateTime               @default(now()) @map("updated_at") @db.Timestamptz(6)
-  category          Category               @relation(fields: [categoryId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  updatedAt         DateTime           @default(now()) @map("updated_at") @db.Timestamptz(6)
+  category          Category           @relation(fields: [categoryId], references: [id], onDelete: Restrict, onUpdate: Cascade)
   media             ProductMedia[]
   favorites         CustomerFavorite[]
-  modifierGroups    ProductModifierGroup[]
   branchProducts    BranchProduct[]
   promotionProducts PromotionProduct[]
   banners           Banner[]
@@ -233,60 +232,6 @@ model ProductMedia {
   @@unique([productId, sortOrder], map: "product_media_product_sort_key")
   @@index([assetId], map: "product_media_asset_idx")
   @@map("product_media")
-  @@schema("app")
-}
-
-/// F12 (0013). UNIQUE sobre lower(btrim(name)) (índice modifier_groups_name_lower_key) no es expresable en Prisma:
-/// el servicio captura 23505. CHECK: 0 <= min_select <= max_select <= 20, max_select >= 1.
-model ModifierGroup {
-  id        String                 @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  name      String
-  minSelect Int                    @default(0) @map("min_select") @db.SmallInt
-  maxSelect Int                    @default(1) @map("max_select") @db.SmallInt
-  active    Boolean                @default(true)
-  createdAt DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
-  /// La mantiene la API en el UPDATE (sin trigger).
-  updatedAt DateTime               @default(now()) @map("updated_at") @db.Timestamptz(6)
-  modifiers Modifier[]
-  products  ProductModifierGroup[]
-
-  @@map("modifier_groups")
-  @@schema("app")
-}
-
-/// F12 (0013). UNIQUE (group_id, sort_order) es DEFERRABLE INITIALLY DEFERRED en SQL (no usar upsert/ON CONFLICT).
-/// UNIQUE (group_id, lower(btrim(name))) = índice modifiers_group_name_lower_key (no expresable). Tope de 30 por
-/// grupo: trigger modifiers_limit_trg (23514, modifier_group_max_options). extra_price 0..9999.99 (CHECK).
-model Modifier {
-  id                 String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  groupId            String              @map("group_id") @db.Uuid
-  name               String
-  extraPrice         Decimal             @default(0) @map("extra_price") @db.Decimal(12, 2)
-  active             Boolean             @default(true)
-  sortOrder          Int                 @default(0) @map("sort_order")
-  createdAt          DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt          DateTime            @default(now()) @map("updated_at") @db.Timestamptz(6)
-  group              ModifierGroup       @relation(fields: [groupId], references: [id], onDelete: Restrict, onUpdate: Cascade)
-  orderItemModifiers OrderItemModifier[]
-
-  @@unique([groupId, sortOrder], map: "modifiers_group_sort_key")
-  @@map("modifiers")
-  @@schema("app")
-}
-
-/// F12 (0013). UNIQUE (product_id, sort_order) DEFERRABLE INITIALLY DEFERRED (no usar upsert). Tope de 10 grupos por
-/// producto: trigger product_modifier_groups_limit_trg (23514, product_max_modifier_groups).
-model ProductModifierGroup {
-  productId String        @map("product_id") @db.Uuid
-  groupId   String        @map("group_id") @db.Uuid
-  sortOrder Int           @default(0) @map("sort_order")
-  product   Product       @relation(fields: [productId], references: [id], onDelete: Cascade, onUpdate: Cascade)
-  group     ModifierGroup @relation(fields: [groupId], references: [id], onDelete: Restrict, onUpdate: Cascade)
-
-  @@id([productId, groupId])
-  @@unique([productId, sortOrder], map: "product_modifier_groups_product_sort_key")
-  @@index([groupId], map: "product_modifier_groups_group_idx")
-  @@map("product_modifier_groups")
   @@schema("app")
 }
 
@@ -622,6 +567,7 @@ model Order {
   /// Catálogo cerrado por CHECK: pending, accepted, preparing, ready, on_the_way, delivered, picked_up, rejected, cancelled.
   status                  String                @default("pending")
   subtotal                Decimal               @db.Decimal(12, 2)
+  /// Legado (0025 retiró los extras): la API ya no la escribe (queda en 0).
   extrasTotal             Decimal               @default(0) @map("extras_total") @db.Decimal(12, 2)
   discountTotal           Decimal               @default(0) @map("discount_total") @db.Decimal(12, 2)
   deliveryFee             Decimal               @default(0) @map("delivery_fee") @db.Decimal(12, 2)
@@ -665,39 +611,23 @@ model OrderAddress {
 
 /// F20 (0018). Snapshot inmutable. product_id es informativo (RESTRICT; el snapshot es la fuente).
 model OrderItem {
-  id            String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  orderId       String              @map("order_id") @db.Uuid
-  lineNo        Int                 @map("line_no") @db.SmallInt
-  productId     String?             @map("product_id") @db.Uuid
-  productName   String              @map("product_name")
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  orderId       String   @map("order_id") @db.Uuid
+  lineNo        Int      @map("line_no") @db.SmallInt
+  productId     String?  @map("product_id") @db.Uuid
+  productName   String   @map("product_name")
   quantity      Int
-  unitPrice     Decimal             @map("unit_price") @db.Decimal(12, 2)
-  extrasPerUnit Decimal             @default(0) @map("extras_per_unit") @db.Decimal(12, 2)
-  lineDiscount  Decimal             @default(0) @map("line_discount") @db.Decimal(12, 2)
+  unitPrice     Decimal  @map("unit_price") @db.Decimal(12, 2)
+  /// Legado (0025 retiró los extras): la API ya no la escribe (queda en 0).
+  extrasPerUnit Decimal  @default(0) @map("extras_per_unit") @db.Decimal(12, 2)
+  lineDiscount  Decimal  @default(0) @map("line_discount") @db.Decimal(12, 2)
   notes         String?
-  order         Order               @relation(fields: [orderId], references: [id], onDelete: Restrict, onUpdate: Cascade)
-  product       Product?            @relation(fields: [productId], references: [id], onDelete: Restrict, onUpdate: Cascade)
-  modifiers     OrderItemModifier[]
+  order         Order    @relation(fields: [orderId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  product       Product? @relation(fields: [productId], references: [id], onDelete: Restrict, onUpdate: Cascade)
 
   @@unique([orderId, lineNo], map: "order_items_order_line_key")
   @@index([orderId], map: "order_items_order_idx")
   @@map("order_items")
-  @@schema("app")
-}
-
-/// F20 (0018). Snapshot inmutable.
-model OrderItemModifier {
-  id             String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  orderItemId    String    @map("order_item_id") @db.Uuid
-  modifierId     String?   @map("modifier_id") @db.Uuid
-  modifierName   String    @map("modifier_name")
-  quantity       Int       @default(1)
-  unitExtraPrice Decimal   @map("unit_extra_price") @db.Decimal(12, 2)
-  orderItem      OrderItem @relation(fields: [orderItemId], references: [id], onDelete: Restrict, onUpdate: Cascade)
-  modifier       Modifier? @relation(fields: [modifierId], references: [id], onDelete: Restrict, onUpdate: Cascade)
-
-  @@index([orderItemId], map: "order_item_modifiers_item_idx")
-  @@map("order_item_modifiers")
   @@schema("app")
 }
 

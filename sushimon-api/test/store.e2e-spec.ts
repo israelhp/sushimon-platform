@@ -42,7 +42,6 @@ async function createApp(keys: TestKeys, h: Harness) {
   const { JWKS_RESOLVER } = await import('../src/auth/jwt-verifier.service.js');
   const { CategoriesRepository } = await import('../src/categories/categories.repository.js');
   const { ProductsRepository } = await import('../src/products/products.repository.js');
-  const { ModifiersRepository } = await import('../src/modifiers/modifiers.repository.js');
   const { BranchProductsRepository } =
     await import('../src/branch-products/branch-products.repository.js');
   const { PromotionsRepository } = await import('../src/promotions/promotions.repository.js');
@@ -52,7 +51,6 @@ async function createApp(keys: TestKeys, h: Harness) {
   const { BranchAvailabilityService } =
     await import('../src/branch-schedule/branch-availability.service.js');
   const { CLOCK } = await import('../src/branch-schedule/clock.js');
-  const { FakeModifiersRepo } = await import('./support/fake-modifiers-repo.js');
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(PrismaService)
     .useValue(fakeDb())
@@ -62,8 +60,6 @@ async function createApp(keys: TestKeys, h: Harness) {
     .useValue(h.categoriesRepo)
     .overrideProvider(ProductsRepository)
     .useValue(h.productsRepo)
-    .overrideProvider(ModifiersRepository)
-    .useValue(new FakeModifiersRepo())
     .overrideProvider(BranchProductsRepository)
     .useValue(h.world)
     .overrideProvider(PromotionsRepository)
@@ -389,7 +385,7 @@ describe('Agregados públicos de la tienda (e2e, F17)', () => {
       for (const k of ['offer', 'promotions', 'generatedAt', 'nextChangeAt']) {
         expect(res.body).not.toHaveProperty(k);
       }
-      expect(res.body).toMatchObject({ slug: 'roll-california', modifierGroups: [] });
+      expect(res.body).toMatchObject({ slug: 'roll-california' });
     });
 
     it('con branchId: offer, promociones y caché acotada sin ETag', async () => {

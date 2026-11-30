@@ -1,23 +1,18 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsOptional, IsUUID } from 'class-validator';
-import { OrderDetailModifierDto } from '../../dto/order-responses.dto.js';
 
 export const REORDER_ISSUE_CODES = [
   'PRODUCT_REMOVED',
   'PRODUCT_INACTIVE',
   'PRODUCT_OUT_OF_STOCK',
   'BRANCH_UNAVAILABLE',
-  'OPTION_REMOVED',
-  'OPTION_INACTIVE',
-  'GROUP_RULE_CHANGED',
-  'REQUIRED_SELECTION_MISSING',
   'PRICE_CHANGED',
   'QUANTITY_ADJUSTED',
   'NOTE_DROPPED',
 ] as const;
 export type ReorderIssueCode = (typeof REORDER_ISSUE_CODES)[number];
 export type ReorderIssueSeverity = 'info' | 'warning' | 'blocking';
-export type ReorderLineStatus = 'AVAILABLE' | 'NEEDS_CONFIGURATION' | 'UNAVAILABLE';
+export type ReorderLineStatus = 'AVAILABLE' | 'UNAVAILABLE';
 export const REORDER_BRANCH_REASONS = [
   'OPEN',
   'INACTIVE',
@@ -40,18 +35,6 @@ export class OrderReorderIssueDto {
 
   @ApiProperty({ type: String, enum: ['info', 'warning', 'blocking'] })
   severity!: ReorderIssueSeverity;
-
-  @ApiPropertyOptional({ type: String, format: 'uuid', nullable: true })
-  groupId!: string | null;
-
-  @ApiPropertyOptional({ type: String, nullable: true })
-  groupName!: string | null;
-
-  @ApiPropertyOptional({ type: String, format: 'uuid', nullable: true })
-  optionId!: string | null;
-
-  @ApiPropertyOptional({ type: String, nullable: true })
-  optionName!: string | null;
 
   @ApiPropertyOptional({ type: String, nullable: true })
   previousUnitPrice!: string | null;
@@ -76,12 +59,6 @@ export class OrderReorderOriginalLineDto {
   @ApiProperty({ type: String })
   unitPrice!: string;
 
-  @ApiProperty({ type: String })
-  extrasPerUnit!: string;
-
-  @ApiProperty({ type: [OrderDetailModifierDto] })
-  modifiers!: OrderDetailModifierDto[];
-
   @ApiProperty({ type: String, nullable: true })
   notes!: string | null;
 }
@@ -89,20 +66,6 @@ export class OrderReorderOriginalLineDto {
 export class OrderReorderCurrentDto {
   @ApiProperty({ type: String })
   unitPrice!: string;
-
-  @ApiProperty({ type: String })
-  extrasPerUnit!: string;
-}
-
-export class CartSelectionDto {
-  @ApiProperty({ type: String, format: 'uuid' })
-  groupId!: string;
-
-  @ApiProperty({ type: String, format: 'uuid' })
-  optionId!: string;
-
-  @ApiProperty({ type: Number, minimum: 1, maximum: 1 })
-  quantity!: 1;
 }
 
 /** `CartQuoteLineInput` (F18/F19): SOLO ids y cantidad. */
@@ -112,26 +75,6 @@ export class CartQuoteLineDto {
 
   @ApiProperty({ type: Number, minimum: 1, maximum: 99 })
   quantity!: number;
-
-  @ApiProperty({ type: [CartSelectionDto] })
-  selections!: CartSelectionDto[];
-}
-
-export class OrderReorderOptionDisplayDto {
-  @ApiProperty({ type: String, format: 'uuid' })
-  groupId!: string;
-
-  @ApiProperty({ type: String, format: 'uuid' })
-  optionId!: string;
-
-  @ApiProperty({ type: String })
-  groupName!: string;
-
-  @ApiProperty({ type: String })
-  optionName!: string;
-
-  @ApiProperty({ type: String })
-  extraPrice!: string;
 }
 
 export class OrderReorderCandidateDisplayDto {
@@ -143,9 +86,6 @@ export class OrderReorderCandidateDisplayDto {
 
   @ApiProperty({ type: String })
   unitPrice!: string;
-
-  @ApiProperty({ type: [OrderReorderOptionDisplayDto] })
-  options!: OrderReorderOptionDisplayDto[];
 }
 
 export class OrderReorderCandidateDto {
@@ -166,7 +106,7 @@ export class OrderReorderLineDto {
   @ApiProperty({ type: Number })
   lineNo!: number;
 
-  @ApiProperty({ type: String, enum: ['AVAILABLE', 'NEEDS_CONFIGURATION', 'UNAVAILABLE'] })
+  @ApiProperty({ type: String, enum: ['AVAILABLE', 'UNAVAILABLE'] })
   status!: ReorderLineStatus;
 
   @ApiProperty({ type: OrderReorderOriginalLineDto })
@@ -214,9 +154,6 @@ export class OrderReorderSummaryDto {
 
   @ApiProperty({ type: Number })
   available!: number;
-
-  @ApiProperty({ type: Number })
-  needsConfiguration!: number;
 
   @ApiProperty({ type: Number })
   unavailable!: number;

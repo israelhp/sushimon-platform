@@ -9,7 +9,7 @@ import { BranchProductsRepository } from './branch-products.repository.js';
 /**
  * F13. `BranchOffersService` se exporta para F17 (agregados) y F19 (cotización). El menú público (`GET /v1/store/menu`)
  * pasó en F17 a `StoreModule` (una consulta compuesta con precio y disponibilidad de ESTA sucursal). No importa `ProductsModule` ni
- * `ModifiersModule` (F11/F12 intactos): usa SQL propio y `CategoriesQueryService` (F10) para la visibilidad.
+ * (F11 intacto): usa SQL propio y `CategoriesQueryService` (F10) para la visibilidad.
  */
 @Module({
   imports: [AuditModule, CategoriesModule],

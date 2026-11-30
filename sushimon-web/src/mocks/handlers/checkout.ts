@@ -8,7 +8,6 @@ import type {
 } from '@/lib/data-access/models';
 import { moneyToCents } from '@/lib/checkout-quote';
 import { coverageZoneOf } from '@/lib/delivery-zone';
-import { validateSelection, type RuleGroup } from '@/lib/modifier-rules';
 import { priceToCents, centsToPrice } from '@/lib/product-rules';
 import {
   computeLineDiscount,
@@ -34,8 +33,8 @@ import { now, requireCustomer, type Handler, type Req } from './shared';
  * Reglas reproducidas: 400 de forma (propiedades desconocidas como `price|fee|total|discount`, combinación incoherente de
  * `fulfillment`, topes → `QUOTE_LIMITS_EXCEEDED`), 401 `customerAddressId` sin sesión, 404 dirección ajena/inexistente (igual),
  * 422 `BRANCH_NOT_AVAILABLE` / `MUNICIPALITY_NOT_FOUND`, 503 `CHECKOUT_BUSY` (determinista: `store.checkoutBusy`); estados de línea con la
- * precedencia del contrato; extras con las reglas de F12; precio efectivo de sucursal (F13); una promoción por línea (la de mayor
- * ahorro; los extras no se descuentan; las de «solo en local» no aplican) y cupón colapsado `APPLIED|NOT_APPLIED` sin motivo;
+ * precedencia del contrato; precio efectivo de sucursal (F13); una promoción por línea (la de mayor
+ * ahorro; las de «solo en local» no aplican) y cupón colapsado `APPLIED|NOT_APPLIED` sin motivo;
  * horario de sucursal (F08); entrega propia con zona (F09) y PedidosYa SIEMPRE no seleccionable (`UNKNOWN`/simulado, sin tarifa);
  * aritmética en centavos enteros. NO simula límite de tasa, `Cache-Control` ni la forma UUID.
  */
@@ -43,8 +42,6 @@ import { now, requireCustomer, type Handler, type Req } from './shared';
 const MAX_LINES = 30;
 const MAX_QUANTITY = 99;
 const MAX_UNITS = 200;
-const MAX_LINE_SELECTIONS = 30;
-const MAX_SELECTIONS = 300;
 const MAX_COUPON = 64;
 const QUOTE_TTL_MS = 600_000;
 const MONEY = /^\d{1,9}\.\d{2}$/;
@@ -62,7 +59,6 @@ function strictKeys(raw: Obj, allowed: readonly string[], where: string, out: st
 interface ParsedLine {
   productId: string;
   quantity: number;
-  selections: { groupId: string; optionId: string }[];
 }
 
 interface ParsedRequest {
@@ -102,7 +98,7 @@ function parse(req: Req): ParsedRequest {
       cart.lines.forEach((line: unknown, i: number) => {
         const where = `cart.lines[${i}].`;
         if (!isObj(line)) return problems.push(`cart.lines[${i}]: inválida`);
-        strictKeys(line, ['productId', 'quantity', 'selections'], where, problems);
+        strictKeys(line, ['productId', 'quantity'], where, problems);
         const q = line.quantity;
         if (typeof line.productId !== 'string' || !line.productId) {
           problems.push(`${where}productId: obligatorio`);
@@ -110,30 +106,9 @@ function parse(req: Req): ParsedRequest {
         if (typeof q !== 'number' || !Number.isInteger(q) || q < 1 || q > MAX_QUANTITY) {
           problems.push(`${where}quantity: entero entre 1 y ${MAX_QUANTITY}`);
         }
-        const selections: ParsedLine['selections'] = [];
-        if (!Array.isArray(line.selections)) problems.push(`${where}selections: obligatorio`);
-        else {
-          line.selections.forEach((s: unknown, j: number) => {
-            if (!isObj(s)) return problems.push(`${where}selections[${j}]: inválida`);
-            strictKeys(
-              s,
-              ['groupId', 'optionId', 'quantity'],
-              `${where}selections[${j}].`,
-              problems,
-            );
-            if (
-              typeof s.groupId !== 'string' ||
-              typeof s.optionId !== 'string' ||
-              s.quantity !== 1
-            ) {
-              problems.push(`${where}selections[${j}]: groupId, optionId y quantity=1`);
-            } else selections.push({ groupId: s.groupId, optionId: s.optionId });
-          });
-        }
         lines.push({
           productId: typeof line.productId === 'string' ? line.productId : '',
           quantity: typeof q === 'number' ? q : 0,
-          selections,
         });
       });
     }
@@ -220,12 +195,7 @@ function parse(req: Req): ParsedRequest {
   if (problems.length) badRequest(problems);
 
   const units = lines.reduce((n, l) => n + l.quantity, 0);
-  const selections = lines.reduce((n, l) => n + l.selections.length, 0);
-  if (
-    units > MAX_UNITS ||
-    selections > MAX_SELECTIONS ||
-    lines.some((l) => l.selections.length > MAX_LINE_SELECTIONS)
-  ) {
+  if (units > MAX_UNITS) {
     failCode(400, 'QUOTE_LIMITS_EXCEEDED', 'La cotización supera los topes permitidos');
   }
   return { branchId, lines, fulfillment: parsedFulfillment, couponCode, clientView };
@@ -233,65 +203,20 @@ function parse(req: Req): ParsedRequest {
 
 // ── Líneas ────────────────────────────────────────────────────────────────────────────────
 
-/** Grupos del producto con sus opciones (activas o no), como `ModifierSelectionService` los lee. */
-function groupsOf(store: MockStore, productId: string): RuleGroup[] {
-  return (store.productModifierGroups[productId] ?? []).flatMap((groupId) => {
-    const group = store.modifierGroups.find((g) => g.id === groupId);
-    if (!group) return [];
-    return [
-      {
-        id: group.id,
-        minSelect: group.minSelect,
-        maxSelect: group.maxSelect,
-        active: group.active,
-        options: store.modifiers
-          .filter((m) => m.groupId === group.id)
-          .map((m) => ({ id: m.id, name: m.name, extraPrice: m.extraPrice, active: m.active })),
-      },
-    ];
-  });
-}
-
 interface LineCalc {
   status: CheckoutLineStatus;
   unitCents: number | null;
-  extrasCents: number | null;
-  modifiers: CheckoutQuoteLine['modifiers'];
 }
 
 function evaluateLine(store: MockStore, branchId: string, line: ParsedLine): LineCalc {
-  const none = { unitCents: null, extrasCents: null, modifiers: [] };
+  const none = { unitCents: null };
   const product = store.products.find((p) => p.id === line.productId);
   if (!product) return { status: 'NOT_FOUND', ...none };
   if (!isProductVisible(store, product)) return { status: 'INACTIVE', ...none };
   if (!availableAt(store, product, branchId)) return { status: 'UNAVAILABLE', ...none };
-
-  // Una selección por grupo (el carrito manda una entrada por opción): se agrupa por `groupId`.
-  const byGroup = new Map<string, string[]>();
-  for (const s of line.selections)
-    byGroup.set(s.groupId, [...(byGroup.get(s.groupId) ?? []), s.optionId]);
-  const result = validateSelection(
-    groupsOf(store, product.id),
-    [...byGroup].map(([groupId, modifierIds]) => ({ groupId, modifierIds })),
-  );
-  if (!result.ok) {
-    const optionGone = result.violations.some(
-      (v) => v.code === 'MODIFIER_INACTIVE' || v.code === 'MODIFIER_NOT_IN_GROUP',
-    );
-    return { status: optionGone ? 'OPTION_UNAVAILABLE' : 'MODIFIER_INVALID', ...none };
-  }
   const unitCents = priceToCents(effectivePriceAt(store, product, branchId));
   if (unitCents === null) return { status: 'INACTIVE', ...none };
-  return {
-    status: 'OK',
-    unitCents,
-    extrasCents: result.extraCents,
-    modifiers: result.items.map((i) => ({
-      groupId: i.groupId,
-      optionId: i.modifierId,
-      extraPrice: i.extraPrice,
-    })),
-  };
+  return { status: 'OK', unitCents };
 }
 
 // ── Promociones ───────────────────────────────────────────────────────────────────────────
@@ -440,21 +365,20 @@ export const quoteCheckout: Handler = (req): CheckoutQuote => {
   const at = now(req);
   const availability = availabilityFor(store, branch, at);
 
-  // Líneas y descuentos (centavos enteros). Los extras NO se descuentan.
+  // Líneas y descuentos (centavos enteros).
   const candidates = candidatesOf(store, branch.id, parsed.couponCode, at);
   let couponApplied = false;
   const lines: CheckoutQuoteLine[] = [];
   const notices: CheckoutNotice[] = [];
   const blockers: CheckoutBlocker[] = [];
   let subtotal = 0;
-  let extrasTotal = 0;
   let discountTotal = 0;
   let allPurchasable = true;
 
   parsed.lines.forEach((line, index) => {
     const calc = evaluateLine(store, branch.id, line);
     const seen = parsed.clientView.lines.get(index);
-    const purchasable = calc.unitCents !== null && calc.extrasCents !== null;
+    const purchasable = calc.unitCents !== null;
     if (!purchasable) {
       allPurchasable = false;
       blockers.push({ code: calc.status, scope: 'LINE', lineIndex: index });
@@ -464,8 +388,6 @@ export const quoteCheckout: Handler = (req): CheckoutQuote => {
         quantity: line.quantity,
         status: calc.status,
         unitPrice: null,
-        modifiers: [],
-        extrasPerUnit: null,
         lineSubtotal: null,
         discount: null,
         promotionId: null,
@@ -475,7 +397,6 @@ export const quoteCheckout: Handler = (req): CheckoutQuote => {
       return;
     }
     const unitCents = calc.unitCents as number;
-    const extrasCents = calc.extrasCents as number;
     let best: { id: string; discount: number; coupon: boolean } | null = null;
     for (const p of candidates) {
       if (!appliesToProduct(p, line.productId)) continue;
@@ -486,11 +407,10 @@ export const quoteCheckout: Handler = (req): CheckoutQuote => {
         best = { id: p.id, discount, coupon: p.code !== null };
       }
     }
-    const lineSubtotal = (unitCents + extrasCents) * line.quantity;
+    const lineSubtotal = unitCents * line.quantity;
     const discount = best?.discount ?? 0;
     if (best?.coupon) couponApplied = true;
     subtotal += lineSubtotal;
-    extrasTotal += extrasCents * line.quantity;
     discountTotal += discount;
     const priceChanged = seen !== undefined && seen !== money(unitCents);
     if (priceChanged) notices.push({ code: 'PRICE_CHANGED', lineIndex: index });
@@ -500,8 +420,6 @@ export const quoteCheckout: Handler = (req): CheckoutQuote => {
       quantity: line.quantity,
       status: priceChanged ? 'PRICE_CHANGED' : 'OK',
       unitPrice: money(unitCents),
-      modifiers: calc.modifiers,
-      extrasPerUnit: money(extrasCents),
       lineSubtotal: money(lineSubtotal),
       discount: money(discount),
       promotionId: best?.id ?? null,
@@ -537,7 +455,6 @@ export const quoteCheckout: Handler = (req): CheckoutQuote => {
     fulfillment: { type: 'DELIVERY', delivery },
     lines,
     subtotal: money(subtotal),
-    extrasTotal: money(extrasTotal),
     discountTotal: money(discountTotal),
     deliveryFee: feeCents === null ? null : money(feeCents),
     total: total === null ? null : money(total),

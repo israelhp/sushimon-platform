@@ -53,8 +53,6 @@ async function createApp(
   const { PrismaService } = await import('../src/database/prisma.service.js');
   const { JWKS_RESOLVER } = await import('../src/auth/jwt-verifier.service.js');
   const { BranchOffersService } = await import('../src/branch-products/branch-offers.service.js');
-  const { ModifierSelectionService } =
-    await import('../src/modifiers/modifier-selection.service.js');
   const { PromotionCandidatesService } =
     await import('../src/promotions/promotion-candidates.service.js');
   const { BRANCH_AVAILABILITY_PORT } =
@@ -77,8 +75,6 @@ async function createApp(
     .useValue(keys.jwks)
     .overrideProvider(BranchOffersService)
     .useValue(h.offers)
-    .overrideProvider(ModifierSelectionService)
-    .useValue(h.modifiers)
     .overrideProvider(PromotionCandidatesService)
     .useValue(h.candidates)
     .overrideProvider(BRANCH_AVAILABILITY_PORT)
@@ -107,7 +103,7 @@ async function createApp(
   return app;
 }
 
-const cartOf = () => ({ branchId: A, lines: [{ productId: P1, quantity: 2, selections: [] }] });
+const cartOf = () => ({ branchId: A, lines: [{ productId: P1, quantity: 2 }] });
 
 interface Created {
   order: { id: string };

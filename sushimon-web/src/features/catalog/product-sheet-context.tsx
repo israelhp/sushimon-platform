@@ -3,13 +3,11 @@
 import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
 import type { Product } from '@/lib/data-access/models';
 
-/** Edición de una línea del carrito: la ficha se abre precargada con su selección y, al guardar, la REEMPLAZA. */
+/** Edición de una línea del carrito: la ficha se abre precargada con su cantidad y nota y, al guardar, la REEMPLAZA. */
 export interface SheetEdit {
   lineId: string;
   quantity: number;
   note: string;
-  /** Opciones elegidas (`groupId` → ids). Las que ya no existen simplemente no aparecen marcadas. */
-  chosen: Readonly<Record<string, readonly string[]>>;
 }
 
 export interface ProductSheetApi {

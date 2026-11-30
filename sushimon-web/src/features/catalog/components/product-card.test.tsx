@@ -69,8 +69,8 @@ function Row({ id }: { id: string }) {
   );
 }
 
-describe('ProductCard · agregar con extras (F18)', () => {
-  it('sin extras agrega 1 directo; con grupos de extras abre la ficha y NO agrega', async () => {
+describe('ProductCard · agregar (F18)', () => {
+  it('«Agregar» suma 1 unidad directo, sin abrir la ficha', async () => {
     const user = userEvent.setup();
     const view = await renderStore(
       <>
@@ -84,8 +84,8 @@ describe('ProductCard · agregar con extras (F18)', () => {
     await user.click(
       await screen.findByRole('button', { name: 'Agregar Sushi Pizza a tu pedido' }),
     );
-    await waitFor(() => expect(screen.getAllByTestId('sheet')[1]).toHaveTextContent('sushi-pizza'));
-    expect(view.api().cart.quantityOf('sushi-pizza')).toBe(0);
+    await waitFor(() => expect(view.api().cart.quantityOf('sushi-pizza')).toBe(1));
+    expect(screen.getAllByTestId('sheet')[1]).toBeEmptyDOMElement();
   });
 
   it('sin sucursal elegida no agrega: abre la hoja de modo de pedido', async () => {
@@ -112,32 +112,18 @@ describe('ProductCard · agregar con extras (F18)', () => {
   });
 });
 
-describe('ProductCard · varias configuraciones y «Deshacer» (U5)', () => {
-  const pizza = (sauce: string) =>
-    cartInput('sushi-pizza', 1, '', {
-      unitCents: 7200,
-      selections: [{ groupId: 'mgroup-salsa', optionId: sauce, quantity: 1 }],
-      options: [
-        {
-          groupId: 'mgroup-salsa',
-          optionId: sauce,
-          groupName: 'Salsa',
-          optionName: sauce,
-          extraCents: 0,
-        },
-      ],
-    });
+describe('ProductCard · varias líneas y «Deshacer» (U5)', () => {
+  const pizza = (note: string) => cartInput('sushi-pizza', 1, note, { unitCents: 7200 });
 
-  it('con extras o varias líneas NO muestra un ± ambiguo: «En tu pedido: N» abre el pedido y «+» agrega otra configuración', async () => {
+  it('con varias líneas NO muestra un ± ambiguo: «En tu pedido: N» abre el pedido y «+» agrega otra línea', async () => {
     const user = userEvent.setup();
     const view = await renderStore(<Row id="sushi-pizza" />, { branchId: 'sucursal-1' });
-    await act(async () => view.api().cart.add([pizza('mopt-ponzu'), pizza('mopt-mayo-spicy')]));
+    await act(async () => view.api().cart.add([pizza('sin picante'), pizza('con queso')]));
     expect(screen.queryByRole('button', { name: /Quitar uno de/ })).not.toBeInTheDocument();
     await user.click(await screen.findByRole('button', { name: /En tu pedido: 2/ }));
     expect(view.api().shell.cartOpen).toBe(true);
     await user.click(screen.getByRole('button', { name: 'Agregar Sushi Pizza a tu pedido' }));
-    await waitFor(() => expect(screen.getByTestId('sheet')).toHaveTextContent('sushi-pizza'));
-    expect(view.api().cart.count).toBe(2);
+    await waitFor(() => expect(view.api().cart.count).toBe(3));
   });
 
   it('«−» desde 1 quita la línea con «Deshacer»', async () => {

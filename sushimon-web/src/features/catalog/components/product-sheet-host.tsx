@@ -9,26 +9,19 @@ import { useDialog } from '@/components/ui/use-dialog';
 import { cn } from '@/lib/cn';
 import { formatMoney } from '@/lib/format';
 import { isApiError } from '@/lib/data-access/errors';
-import type {
-  Product,
-  PublicModifierGroup,
-  PublicProductMedia,
-  SimulatedProductExtras,
-} from '@/lib/data-access/models';
+import type { Product, PublicProductMedia, SimulatedProductExtras } from '@/lib/data-access/models';
 import { priceToNumber } from '@/lib/product-rules';
 import { safeMediaUrl } from '@/lib/product-rules';
 import { useCategoryLabel } from '@/features/menu/category-label';
-import { MAX_NOTE_LENGTH, MAX_QUANTITY } from '@/lib/cart-rules';
+import { amountToCents, MAX_NOTE_LENGTH, MAX_QUANTITY } from '@/lib/cart-rules';
 import { useAddToCart } from '@/features/cart/use-add-to-cart';
 import { focusCartLine } from '@/features/cart/focus-line';
 import { useOptionalOrderMode } from '@/features/order-mode/order-mode-context';
 import { detailToCatalogProduct, productSlug, type CatalogProduct } from '../catalog-product';
 import { useProducts, useStoreProduct } from '../hooks';
 import { productDescription, productName, tileClass } from '../localized';
-import { estimatedUnitCents, useModifierSelection } from '../modifier-selection';
 import { useProductSheet, type SheetEdit } from '../product-sheet-context';
 import { FavoriteButton } from './favorite-button';
-import { ModifierSelector } from './modifier-selector';
 import { ProductArt } from './product-art';
 
 const money = (value: number) => formatMoney(value, 'es', { decimals: 'auto' });
@@ -37,9 +30,8 @@ const money = (value: number) => formatMoney(value, 'es', { decimals: 'auto' });
  * PUNTO DE MONTAJE de la ficha de producto. Se renderiza una sola vez dentro de `StoreShell` y escucha
  * `useProductSheet().productId`; cualquier tarjeta abre la ficha con `openProduct(id, slug)`.
  *
- * F17: la ficha se pide por slug (`GET /v1/store/products/{slug}?branchId`: precio y disponibilidad de la sucursal, extras y
- * promociones) y YA NO carga el menú en cada página. Si la tarjeta no aportó el slug (p. ej. el carrusel solo conoce el id), el menú
- * se carga solo entonces (carga perezosa). Lo que ya esté en caché se usa para abrir al instante y conservar los extras simulados.
+ * F17: la ficha se pide por slug (`GET /v1/store/products/{slug}?branchId`: precio y disponibilidad de la sucursal, promociones) y YA NO carga el menú en cada página. Si la tarjeta no aportó el slug (p. ej. el carrusel solo conoce el id), el menú
+ * se carga solo entonces (carga perezosa). Lo que ya esté en caché se usa para abrir al instante y conservar los datos simulados.
  */
 export function ProductSheetHost() {
   const { productId, slug, seed: originSeed, edit, closeProduct } = useProductSheet();
@@ -205,8 +197,6 @@ type ProductWithCatalogFields = Product &
  * prototipo). Cantidad 1–99, observaciones (no cambian el precio) y "Agregar" con el total, que es solo
  * una referencia: el precio definitivo lo calcula el servidor al crear el pedido.
  */
-const NO_GROUPS: readonly PublicModifierGroup[] = [];
-
 export function ProductSheet({
   product,
   catalog,
@@ -222,9 +212,6 @@ export function ProductSheet({
   const t = useTranslations();
   const locale = useLocale();
   const { addProduct } = useAddToCart();
-  const missingId = useId();
-  // «Obligatorio» no se marca como error hasta el primer intento de agregar.
-  const [attempted, setAttempted] = useState(false);
   const categoryLabel = useCategoryLabel();
   const detailSlug = (product as ProductWithCatalogFields).slug ?? null;
   const branchId = useOptionalOrderMode()?.mode.branchId ?? null;
@@ -251,33 +238,20 @@ export function ProductSheet({
   const gone = isApiError(detail.error) && detail.error.status === 404;
   const available = product.available && !gone;
 
-  // F12: extras de la ficha del servidor (solo grupos ofrecibles y opciones activas). Sin ficha (sin slug) no hay extras.
-  const groups = useMemo(() => detail.data?.modifierGroups ?? NO_GROUPS, [detail.data]);
-  const selection = useModifierSelection(groups, edit?.chosen);
   // F17: la promoción pública INDICATIVA (la de mayor ahorro) la decide el servidor; aquí solo se muestra.
   const promo = detail.data?.promotions?.[0] ?? extra.promo ?? null;
-  const modifiersLoading = Boolean(detailSlug) && detail.isPending;
-  const modifiersFailed = detail.isError && !gone;
-  const readyToAdd = available && Boolean(detailSlug) && !modifiersLoading && !modifiersFailed;
-  const canAdd = readyToAdd && selection.valid;
+  const readyToAdd = available && Boolean(detailSlug);
   // F13: la estimación parte del precio EFECTIVO de la sucursal elegida (override o base), nunca del de otra.
   const basePrice = extra.effectivePrice ?? extra.basePrice ?? null;
   const unitCents =
-    (basePrice ? estimatedUnitCents(basePrice, selection.extraCents) : null) ??
-    Math.round(product.price * 100) + selection.extraCents;
+    (basePrice ? amountToCents(basePrice) : null) ?? Math.round(product.price * 100);
 
   const submit = () => {
-    if (!canAdd) {
-      // Faltan grupos obligatorios: el botón sigue enfocable (`aria-disabled`) y el intento hace visible el motivo.
-      if (readyToAdd) setAttempted(true);
-      return;
-    }
+    if (!readyToAdd) return;
     const added = addProduct({
       product: product as CatalogProduct,
       quantity,
       note,
-      groups,
-      selections: selection.selections,
       replaceLineId: edit?.lineId,
     });
     if (!added) return;
@@ -424,49 +398,6 @@ export function ProductSheet({
               {t('product.unavailableNote')}
             </p>
           ) : null}
-          {modifiersLoading ? (
-            <div aria-busy="true" className="min-h-[120px]">
-              <p role="status" className="sr-only">
-                {t('product.modifiers.loading')}
-              </p>
-              <Skeleton className="h-[120px] w-full" />
-            </div>
-          ) : modifiersFailed ? (
-            <p role="alert" className="notice notice-warn m-0">
-              {t('product.modifiers.loadError')}{' '}
-              <button type="button" className="underline" onClick={() => void detail.refetch()}>
-                {t('product.modifiers.retry')}
-              </button>
-            </p>
-          ) : null}
-          <ModifierSelector groups={groups} selection={selection} disabled={!available} />
-          {groups.length > 0 ? (
-            <div className="rounded-2xl bg-subtle p-3.5 text-[14px]">
-              <dl className="m-0 flex flex-col gap-1">
-                <div className="flex justify-between gap-3">
-                  <dt>{t('product.modifiers.extrasTotal')}</dt>
-                  <dd className="m-0 font-bold">{`+${formatMoney(selection.extraCents / 100)}`}</dd>
-                </div>
-                <div className="flex justify-between gap-3">
-                  <dt>{t('product.modifiers.estimatedTotal')}</dt>
-                  <dd className="m-0 font-extrabold">{formatMoney(unitCents / 100)}</dd>
-                </div>
-              </dl>
-              <p className="m-0 mt-1.5 text-[13px] text-muted">
-                {t('product.modifiers.estimateNote')}
-              </p>
-              <p className="m-0 mt-1 text-[13px] text-muted">{t('product.modifiers.cartNote')}</p>
-            </div>
-          ) : null}
-          {!selection.valid && available ? (
-            <p
-              id={missingId}
-              role={attempted ? 'alert' : undefined}
-              className={cn('m-0 text-[13px]', attempted ? 'font-bold text-danger' : 'text-muted')}
-            >
-              {t('product.modifiers.missing')}
-            </p>
-          ) : null}
           <div>
             <label className="lbl" htmlFor={noteId}>
               {t('product.notes')}
@@ -516,8 +447,6 @@ export function ProductSheet({
               className="btn btn-primary min-w-0 flex-1 !justify-between !px-5 aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
               onClick={submit}
               disabled={!readyToAdd}
-              aria-disabled={!canAdd}
-              aria-describedby={!selection.valid && available ? missingId : undefined}
             >
               <span>{edit ? t('product.saveChanges') : t('common.add')}</span>
               <span className="font-display">{money((unitCents * quantity) / 100)}</span>

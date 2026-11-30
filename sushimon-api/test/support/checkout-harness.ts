@@ -11,9 +11,6 @@ import type { CustomerAddressesService } from '../../src/customers/addresses/cus
 import type { CustomerAddressDto } from '../../src/customers/addresses/dto/customer-address.dto.js';
 import type { DeliveryCoverageResult } from '../../src/delivery-coverage/coverage.types.js';
 import type { LocationsService } from '../../src/locations/locations.service.js';
-import { ModifierSelectionService } from '../../src/modifiers/modifier-selection.service.js';
-import type { ModifiersRepository } from '../../src/modifiers/modifiers.repository.js';
-import { FakeModifiersRepo, groupRow, mid, optionRow } from './fake-modifiers-repo.js';
 import {
   A,
   B,
@@ -29,22 +26,10 @@ import {
   promotionsHarness,
 } from './promotions-harness.js';
 
-export {
-  A,
-  B,
-  C,
-  HIDDEN,
-  INACTIVE,
-  local,
-  MISSING_PRODUCT,
-  NOW,
-  P1,
-  P2,
-  P3,
-  groupRow,
-  mid,
-  optionRow,
-};
+export { A, B, C, HIDDEN, INACTIVE, local, MISSING_PRODUCT, NOW, P1, P2, P3, mid };
+
+/** Id de prueba determinista con forma de UUID. */
+const mid = (n: number) => `00000000-0000-4000-8000-${String(n + 5000).padStart(12, '0')}`;
 
 export const MUNI_GUATEMALA = '00000000-0000-4000-8000-00000000c001'; // ciudad de Guatemala
 export const MUNI_MIXCO = '00000000-0000-4000-8000-00000000c002';
@@ -112,7 +97,7 @@ export const ownZone = (baseFee = '15.00') =>
   }) as const;
 
 /**
- * Cotizador REAL (F19) sobre el mundo en memoria de F13/F15 (`promotionsHarness`), extras de F12 en memoria y dobles
+ * Cotizador REAL (F19) sobre el mundo en memoria de F13/F15 (`promotionsHarness`), y dobles
  * mínimos para horario (F08), cobertura (F09), direcciones (F05) y municipios. Cuenta consultas para el presupuesto.
  */
 export function checkoutHarness(opts: { secret?: string | undefined; gate?: DbGate } = {}) {
@@ -127,12 +112,6 @@ export function checkoutHarness(opts: { secret?: string | undefined; gate?: DbGa
     },
   } as unknown as ConstructorParameters<typeof BranchOffersService>[1];
   const offers = new BranchOffersService(world as unknown as BranchProductsRepository, categories);
-
-  const modifiersRepo = new FakeModifiersRepo();
-  for (const id of [...world.products.keys(), MISSING_PRODUCT]) {
-    if (id !== MISSING_PRODUCT) modifiersRepo.seedProduct(id, []);
-  }
-  const modifiers = new ModifierSelectionService(modifiersRepo as unknown as ModifiersRepository);
 
   const state = {
     accepted: true,
@@ -196,7 +175,6 @@ export function checkoutHarness(opts: { secret?: string | undefined; gate?: DbGa
   const gate = opts.gate ?? new DbGate(2, 8, 1_500, checkoutBusy);
   const service = new CheckoutQuoteService(
     offers,
-    modifiers,
     candidates,
     evaluator,
     availability as unknown as BranchAvailabilityPort,
@@ -209,7 +187,7 @@ export function checkoutHarness(opts: { secret?: string | undefined; gate?: DbGa
   );
 
   const body = (over: Partial<CheckoutQuoteRequestDto> = {}): CheckoutQuoteRequestDto => ({
-    cart: { branchId: A, lines: [{ productId: P1, quantity: 2, selections: [] }] },
+    cart: { branchId: A, lines: [{ productId: P1, quantity: 2 }] },
     fulfillment: { type: 'DELIVERY', municipalityId: MUNI_GUATEMALA, zone: 'Zona 10' },
     ...over,
   });
@@ -217,8 +195,6 @@ export function checkoutHarness(opts: { secret?: string | undefined; gate?: DbGa
   return {
     ...base,
     offers,
-    modifiers,
-    modifiersRepo,
     availability,
     state,
     cover,
@@ -236,7 +212,6 @@ export function checkoutHarness(opts: { secret?: string | undefined; gate?: DbGa
     queryCount: () =>
       world.count('resolveMany') +
       visibleCalls.n +
-      modifiersRepo.calls.length +
       base.repo.calls.filter((c) => c === 'findCandidates').length +
       availability.canAcceptOrderNow.mock.calls.length,
   };

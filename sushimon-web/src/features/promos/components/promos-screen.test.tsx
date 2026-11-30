@@ -44,7 +44,6 @@ describe('PromosScreen · promociones por sucursal', () => {
     expect(within(dumplings).getByText('Q39.75')).toBeInTheDocument();
     expect(within(dumplings).getByText('Q53.00')).toBeInTheDocument();
     expect(screen.getByText(/precios promocionales son indicativos/i)).toBeInTheDocument();
-    expect(screen.getByText(/no a extras ni modificadores/)).toBeInTheDocument();
   });
 
   it('cupón: «Requiere código», sin código ni descuento en la página', async () => {

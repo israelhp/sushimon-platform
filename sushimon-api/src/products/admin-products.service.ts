@@ -240,7 +240,7 @@ export class AdminProductsService {
 
   /**
    * ADR-0035: borrado físico solo sin pedidos, promociones ni banners. Bajo el bloqueo de fila: existe (404) → recuenta
-   * (409 `PRODUCT_IN_USE`) → borra `branch_products` → borra el producto (cascada: medios, vínculos de modificadores,
+   * (409 `PRODUCT_IN_USE`) → borra `branch_products` → borra el producto (cascada: medios,
    * favoritos) → audita, todo en una transacción. Un 23503 (carrera con un escritor que no tomó el bloqueo) se traduce
    * recontando fuera de la transacción abortada. DESPUÉS de confirmar se liberan, best-effort, los assets de imagen.
    */

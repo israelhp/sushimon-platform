@@ -125,16 +125,15 @@ export function QuoteAlerts({
     const cents = line ? moneyToCents(line.unitPrice) : null;
     if (!line || cents === null) return;
     const sent = data.quoteInputs?.cart.lines[index];
-    const key = sent ? configKey(sent.productId, sent.selections) : '';
+    const key = sent ? configKey(sent.productId) : '';
     for (const row of data.rows) {
-      if (configKey(row.line.productId, row.line.selections) !== key) continue;
+      if (configKey(row.line.productId) !== key) continue;
       cart.applyRevalidation([
         {
           lineId: row.line.lineId,
           unitCents: cents,
           name: row.line.display.name,
           imageUrl: row.line.display.imageUrl,
-          options: row.line.display.options,
         },
       ]);
       cart.acknowledgePrice(row.line.lineId);

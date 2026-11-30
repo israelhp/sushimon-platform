@@ -8,7 +8,7 @@ import { advanceOrderDemo, createOrder, getOrder, getOrderTracking } from '@/ser
 /** F21 · mock de `GET /v1/orders/{id}/tracking`: forma real `OrderTracking` desde el historial del borrador, mismos errores. */
 const cart = {
   branchId: 'sucursal-1',
-  lines: [{ productId: 'dumplings', quantity: 2, selections: [] }],
+  lines: [{ productId: 'dumplings', quantity: 2 }],
 };
 
 async function place(

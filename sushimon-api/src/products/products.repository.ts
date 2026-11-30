@@ -345,7 +345,7 @@ export class ProductsRepository {
     return (await tx.branchProduct.deleteMany({ where: { productId } })).count;
   }
 
-  /** Borrado físico. Cascada de BD: `product_media`, `product_modifier_groups`, `customer_favorites`. Las FK RESTRICT son la red de seguridad. */
+  /** Borrado físico. Cascada de BD: `product_media`, `customer_favorites`. Las FK RESTRICT son la red de seguridad. */
   async delete(tx: ProductTx, id: string): Promise<void> {
     await tx.product.delete({ where: { id }, select: { id: true } });
   }

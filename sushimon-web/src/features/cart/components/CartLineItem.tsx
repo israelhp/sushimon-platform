@@ -25,10 +25,6 @@ function statusKey(status: LineStatus | null) {
       return 'cart.status.inactive';
     case 'NOT_FOUND':
       return 'cart.status.notFound';
-    case 'MODIFIER_INVALID':
-      return 'cart.status.modifierInvalid';
-    case 'OPTION_UNAVAILABLE':
-      return 'cart.status.optionUnavailable';
     case 'BRANCH_MISMATCH':
       return 'cart.status.branchMismatch';
     default:
@@ -65,9 +61,8 @@ export const CartLineItem = memo(function CartLineItem({
   const blocked = status !== null && isBlockingStatus(status);
   const messageKey = statusKey(status);
   const big = size === 'comfortable';
-  // «Editar» en toda línea con extras o nota (y siempre que el estado lo exija); sin producto vigente no hay ficha a la que ir.
-  const editable =
-    Boolean(onEdit && row.product) && (line.selections.length > 0 || line.note !== '' || blocked);
+  // «Editar» en toda línea con nota (y siempre que el estado lo exija); sin producto vigente no hay ficha a la que ir.
+  const editable = Boolean(onEdit && row.product) && (line.note !== '' || blocked);
 
   const change = (run: () => ReturnType<typeof cart.increment>) => {
     const result = run();
@@ -99,19 +94,6 @@ export const CartLineItem = memo(function CartLineItem({
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
             <p className={cn('m-0 font-extrabold leading-tight', !big && 'text-[15px]')}>{name}</p>
-            {line.display.options.length > 0 ? (
-              <ul
-                className="m-0 mt-0.5 list-none p-0 text-[12px] text-muted"
-                aria-label={t('cart.extras')}
-              >
-                {line.display.options.map((o) => (
-                  <li key={`${o.groupId}:${o.optionId}`}>
-                    + {o.optionName}
-                    {o.extraCents > 0 ? ` (${centsMoney(o.extraCents)})` : ''}
-                  </li>
-                ))}
-              </ul>
-            ) : null}
             <p className="m-0 text-[12px] text-muted">
               {centsMoney(row.unitCents)} × {line.quantity} = {centsMoney(row.subtotalCents)}
             </p>

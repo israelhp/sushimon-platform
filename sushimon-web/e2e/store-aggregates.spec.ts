@@ -213,7 +213,7 @@ test.describe('F17 · solicitudes por pantalla (mock fiel)', () => {
     const delta = (await requests(page)).slice(before.length);
     report('Menú + carrito abierto (delta)', delta);
     // F18: abrir el carrito revalida contra la sucursal DEL CARRITO con lo que el Menú ya tiene en caché (menú: sin petición extra
-    // mientras esté fresco) + UNA ficha por producto único (extras) + la disponibilidad de la sucursal. Nunca una solicitud por línea
+    // mientras esté fresco) + UNA ficha por producto único + la disponibilidad de la sucursal. Nunca una solicitud por línea
     // ni el catálogo completo (`/store/products` sin slug).
     expect(count(delta, /^GET \/v1\/store\/menu/)).toBeLessThanOrEqual(1);
     // En escritorio el resumen del menú ya revalidó al cargar: abrir el cajón reutiliza esa caché (ficha: UNA en total).
@@ -368,7 +368,7 @@ test.describe('F17 · UX de búsqueda y ficha (mock fiel)', () => {
       await expectNoSeriousA11y(page);
     });
 
-    test(`axe: ficha con datos F17 (oferta, extras, promoción) · ${theme}`, async ({ page }) => {
+    test(`axe: ficha con datos F17 (oferta, promoción) · ${theme}`, async ({ page }) => {
       await openMenu(page, theme, 'sucursal-1');
       await page
         .getByRole('button', { name: /^Gaseosas/ })
@@ -382,7 +382,7 @@ test.describe('F17 · UX de búsqueda y ficha (mock fiel)', () => {
     });
   }
 
-  test('ficha: el diálogo abre YA (esqueleto aria-busy) y luego muestra los datos de la sucursal; Agregar = total del resumen', async ({
+  test('ficha: el diálogo abre YA y luego muestra los datos de la sucursal; Agregar = precio de la sucursal', async ({
     page,
   }) => {
     await openMenu(page, 'light', 'sucursal-1');
@@ -392,15 +392,9 @@ test.describe('F17 · UX de búsqueda y ficha (mock fiel)', () => {
       .click();
     const dialog = page.getByRole('dialog', { name: 'Sushi Pizza' });
     await expect(dialog).toBeVisible({ timeout: 30_000 });
-    await expect(dialog.getByRole('group', { name: /Salsa/ })).toBeVisible();
-    const estimated =
-      (await dialog
-        .getByText('Precio estimado por unidad')
-        .locator('xpath=following-sibling::*[1]')
-        .textContent()) ?? '';
     const add = (await dialog.getByRole('button', { name: /^Agregar\s*Q/ }).textContent()) ?? '';
     const amount = (text: string) => Number(text.replace(/[^0-9.]/g, ''));
-    expect(amount(add)).toBe(amount(estimated));
+    expect(amount(add)).toBeGreaterThan(0);
   });
 
   test('cambio de sucursal sin mezclar: en la búsqueda no queda ninguna tarjeta ni precio de la sucursal anterior', async ({

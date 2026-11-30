@@ -87,14 +87,7 @@ describe('StoreCatalogService.menu', () => {
       promo: null,
     });
     const raw = JSON.stringify(r);
-    for (const leak of [
-      'basePrice',
-      'sku',
-      'modifierGroups',
-      'roll-oculto',
-      'roll-inactivo',
-      'tempura',
-    ]) {
+    for (const leak of ['basePrice', 'sku', 'roll-oculto', 'roll-inactivo', 'tempura']) {
       expect(raw).not.toContain(leak);
     }
   });

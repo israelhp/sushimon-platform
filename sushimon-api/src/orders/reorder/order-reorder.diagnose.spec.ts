@@ -1,4 +1,3 @@
-import type { OfferGroup } from '../../modifiers/modifiers.types.js';
 import type { OrderSourceLine } from '../order-source.repository.js';
 import {
   diagnoseReorder,
@@ -9,46 +8,6 @@ import {
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const P1 = id(1);
 const P2 = id(2);
-const G_SALSAS = id(101);
-const G_EXTRAS = id(102);
-const G_NUEVO = id(103);
-const O_SOYA = id(201);
-const O_PICANTE = id(202);
-const O_VIEJA = id(203);
-const O_QUESO = id(204);
-const O_NUEVA = id(205);
-
-const group = (
-  gid: string,
-  name: string,
-  min: number,
-  max: number,
-  options: { id: string; name: string; price: string; active?: boolean }[],
-  active = true,
-): OfferGroup => ({
-  id: gid,
-  name,
-  minSelect: min,
-  maxSelect: max,
-  active,
-  options: options.map((o) => ({
-    id: o.id,
-    name: o.name,
-    extraPrice: o.price,
-    active: o.active ?? true,
-  })),
-});
-
-const salsas = (over: Partial<OfferGroup> = {}) => ({
-  ...group(G_SALSAS, 'Salsas', 1, 2, [
-    { id: O_SOYA, name: 'Soya', price: '1.50' },
-    { id: O_PICANTE, name: 'Picante', price: '0.10' },
-    { id: O_VIEJA, name: 'Vieja', price: '9.00', active: false },
-  ]),
-  ...over,
-});
-const extras = () =>
-  group(G_EXTRAS, 'Extras', 0, 1, [{ id: O_QUESO, name: 'Queso', price: '0.20' }]);
 
 const line = (over: Partial<OrderSourceLine> = {}): OrderSourceLine => ({
   lineNo: 1,
@@ -56,13 +15,8 @@ const line = (over: Partial<OrderSourceLine> = {}): OrderSourceLine => ({
   productName: 'Roll California',
   quantity: 2,
   unitPrice: '50.00',
-  extrasPerUnit: '1.60',
   lineDiscount: '0.00',
   notes: null,
-  modifiers: [
-    { modifierId: O_SOYA, modifierName: 'Soya', unitExtraPrice: '1.50' },
-    { modifierId: O_PICANTE, modifierName: 'Picante', unitExtraPrice: '0.10' },
-  ],
   ...over,
 });
 
@@ -70,7 +24,6 @@ const ok = (price: string): ReorderOffer => ({ state: 'OK', price });
 const catalog = (over: Partial<ReorderCatalog> = {}): ReorderCatalog => ({
   branchActive: true,
   offers: new Map([[P1, ok('50.00')]]),
-  groups: new Map([[P1, [salsas(), extras()]]]),
   presentation: new Map([
     [P1, { slug: 'roll-california', name: 'Roll California', imageUrl: 'https://cdn.x.io/1.jpg' }],
   ]),
@@ -81,27 +34,22 @@ const one = (l: OrderSourceLine, c: ReorderCatalog = catalog()) =>
   diagnoseReorder([l], c).lines[0]!;
 const codes = (l: ReturnType<typeof one>) => l.issues.map((i) => i.code);
 
-describe('diagnoseReorder (spec 024 §8.3-8.4, matriz #30-#44)', () => {
-  it('#30 línea íntegra y vigente => AVAILABLE; candidate.line es EXACTAMENTE CartQuoteLineInput con selections ordenadas', () => {
+describe('diagnoseReorder (spec 024 §8.3-8.4)', () => {
+  it('#30 línea íntegra y vigente => AVAILABLE; candidate.line trae solo productId y quantity', () => {
     const r = one(line());
     expect(r.status).toBe('AVAILABLE');
     expect(r.issues).toEqual([]);
-    expect(r.current).toEqual({ unitPrice: '50.00', extrasPerUnit: '1.60' });
-    expect(Object.keys(r.candidate!.line).sort()).toEqual(['productId', 'quantity', 'selections']);
-    expect(r.candidate!.line).toEqual({
-      productId: P1,
-      quantity: 2,
-      selections: [
-        { groupId: G_SALSAS, optionId: O_SOYA, quantity: 1 },
-        { groupId: G_SALSAS, optionId: O_PICANTE, quantity: 1 },
-      ],
-    });
-    expect(r.candidate).toMatchObject({
+    expect(r.current).toEqual({ unitPrice: '50.00' });
+    expect(r.candidate).toEqual({
+      line: { productId: P1, quantity: 2 },
       slug: 'roll-california',
       note: null,
-      display: { name: 'Roll California', imageUrl: 'https://cdn.x.io/1.jpg', unitPrice: '50.00' },
+      display: {
+        name: 'Roll California',
+        imageUrl: 'https://cdn.x.io/1.jpg',
+        unitPrice: '50.00',
+      },
     });
-    expect(r.candidate!.display.options.map((o) => o.optionName)).toEqual(['Soya', 'Picante']);
     expect(r.original).toMatchObject({
       productName: 'Roll California',
       quantity: 2,
@@ -131,136 +79,22 @@ describe('diagnoseReorder (spec 024 §8.3-8.4, matriz #30-#44)', () => {
       catalog({ offers: new Map([[P1, { state: 'SOLD_OUT', price: '55.00' }]]) }),
     );
     expect(sold).toMatchObject({ status: 'UNAVAILABLE', candidate: null });
-    expect(sold.current).toEqual({ unitPrice: '55.00', extrasPerUnit: '1.60' });
+    expect(sold.current).toEqual({ unitPrice: '55.00' });
     expect(sold.issues).toEqual([
       expect.objectContaining({ code: 'PRODUCT_OUT_OF_STOCK', severity: 'blocking' }),
     ]);
   });
 
-  it('#33 opción retirada => OPTION_REMOVED + NEEDS_CONFIGURATION; NO está en selections y NO se sustituye', () => {
-    const removed = id(999);
-    const r = one(
-      line({
-        modifiers: [
-          { modifierId: O_SOYA, modifierName: 'Soya', unitExtraPrice: '1.50' },
-          { modifierId: removed, modifierName: 'Tampico', unitExtraPrice: '2.00' },
-        ],
-      }),
-    );
-    expect(r.status).toBe('NEEDS_CONFIGURATION');
-    expect(r.issues).toEqual([
-      expect.objectContaining({
-        code: 'OPTION_REMOVED',
-        severity: 'warning',
-        optionName: 'Tampico',
-      }),
-    ]);
-    expect(r.candidate!.line.selections.map((s) => s.optionId)).toEqual([O_SOYA]);
-    expect(JSON.stringify(r.candidate)).not.toContain('Tampico');
-  });
-
-  it('#33 modifier_id nulo en el snapshot => OPTION_REMOVED con el nombre del snapshot', () => {
-    const r = one(
-      line({
-        modifiers: [
-          { modifierId: O_SOYA, modifierName: 'Soya', unitExtraPrice: '1.50' },
-          { modifierId: null, modifierName: 'Fantasma', unitExtraPrice: '1.00' },
-        ],
-      }),
-    );
-    expect(r.issues[0]).toMatchObject({
-      code: 'OPTION_REMOVED',
-      optionName: 'Fantasma',
-      optionId: null,
-    });
-  });
-
-  it('#34 opción inactiva => OPTION_INACTIVE; grupo inactivo => OPTION_INACTIVE y la línea necesita configuración', () => {
-    const r = one(
-      line({
-        modifiers: [
-          { modifierId: O_SOYA, modifierName: 'Soya', unitExtraPrice: '1.50' },
-          { modifierId: O_VIEJA, modifierName: 'Vieja', unitExtraPrice: '9.00' },
-        ],
-      }),
-    );
-    expect(r.status).toBe('NEEDS_CONFIGURATION');
-    expect(r.issues).toEqual([
-      expect.objectContaining({ code: 'OPTION_INACTIVE', groupId: G_SALSAS, optionId: O_VIEJA }),
-    ]);
-    const inactiveGroup = one(
-      line({ modifiers: [{ modifierId: O_SOYA, modifierName: 'Soya', unitExtraPrice: '1.50' }] }),
-      catalog({ groups: new Map([[P1, [salsas({ active: false }), extras()]]]) }),
-    );
-    expect(inactiveGroup.status).toBe('NEEDS_CONFIGURATION');
-    expect(codes(inactiveGroup)).toContain('OPTION_INACTIVE');
-    expect(inactiveGroup.candidate!.line.selections).toEqual([]);
-  });
-
-  it('#35 grupo obligatorio NUEVO sin selección => REQUIRED_SELECTION_MISSING', () => {
-    const nuevo = group(G_NUEVO, 'Tamaño', 1, 1, [{ id: O_NUEVA, name: 'Grande', price: '3.00' }]);
-    const r = one(line(), catalog({ groups: new Map([[P1, [salsas(), extras(), nuevo]]]) }));
-    expect(r.status).toBe('NEEDS_CONFIGURATION');
-    expect(r.issues).toEqual([
-      expect.objectContaining({
-        code: 'REQUIRED_SELECTION_MISSING',
-        severity: 'warning',
-        groupId: G_NUEVO,
-        groupName: 'Tamaño',
-      }),
-    ]);
-  });
-
-  it('#35 opciones omitidas que dejan el grupo bajo el mínimo => OPTION_* y REQUIRED_SELECTION_MISSING', () => {
-    const r = one(
-      line({ modifiers: [{ modifierId: O_VIEJA, modifierName: 'Vieja', unitExtraPrice: '9.00' }] }),
-    );
-    expect(codes(r)).toEqual(['OPTION_INACTIVE', 'REQUIRED_SELECTION_MISSING']);
-    expect(r.status).toBe('NEEDS_CONFIGURATION');
-  });
-
-  it('#36 máximo del grupo reducido => GROUP_RULE_CHANGED y la línea no es agregable', () => {
-    const r = one(
-      line(),
-      catalog({ groups: new Map([[P1, [salsas({ maxSelect: 1 }), extras()]]]) }),
-    );
-    expect(r.status).toBe('NEEDS_CONFIGURATION');
-    expect(r.issues).toEqual([
-      expect.objectContaining({
-        code: 'GROUP_RULE_CHANGED',
-        severity: 'warning',
-        groupId: G_SALSAS,
-      }),
-    ]);
-  });
-
-  it('#37 cambio de precio base => PRICE_CHANGED con previous/current (con extras retenidos); la línea sigue AVAILABLE', () => {
+  it('#37 cambio de precio => PRICE_CHANGED con previous/current; la línea sigue AVAILABLE', () => {
     const r = one(line(), catalog({ offers: new Map([[P1, ok('55.00')]]) }));
     expect(r.status).toBe('AVAILABLE');
+    expect(r.current).toEqual({ unitPrice: '55.00' });
     expect(r.issues).toEqual([
       expect.objectContaining({
         code: 'PRICE_CHANGED',
         severity: 'info',
-        previousUnitPrice: '51.60',
-        currentUnitPrice: '56.60',
-      }),
-    ]);
-    expect(r.current).toEqual({ unitPrice: '55.00', extrasPerUnit: '1.60' });
-  });
-
-  it('#37 cambio de precio de un EXTRA => PRICE_CHANGED; precio igual => sin aviso', () => {
-    const dearer = salsas({
-      options: [
-        { id: O_SOYA, name: 'Soya', extraPrice: '2.50', active: true },
-        { id: O_PICANTE, name: 'Picante', extraPrice: '0.10', active: true },
-      ],
-    });
-    const r = one(line(), catalog({ groups: new Map([[P1, [dearer, extras()]]]) }));
-    expect(r.issues).toEqual([
-      expect.objectContaining({
-        code: 'PRICE_CHANGED',
-        previousUnitPrice: '51.60',
-        currentUnitPrice: '52.60',
+        previousUnitPrice: '50.00',
+        currentUnitPrice: '55.00',
       }),
     ]);
     expect(one(line()).issues).toEqual([]);
@@ -290,7 +124,6 @@ describe('diagnoseReorder (spec 024 §8.3-8.4, matriz #30-#44)', () => {
     const { lines: out, summary } = diagnoseReorder(lines, {
       branchActive: false,
       offers: new Map(),
-      groups: new Map(),
       presentation: new Map(),
     });
     for (const l of out) {
@@ -310,36 +143,18 @@ describe('diagnoseReorder (spec 024 §8.3-8.4, matriz #30-#44)', () => {
 
   it('#41 summary: contadores, units y estimatedSubtotal en centavos solo de las AVAILABLE', () => {
     const lines = [
-      line({ lineNo: 1, quantity: 2 }), // 51.60 * 2 = 103.20 con precio sin cambio (AVAILABLE)
-      line({
-        lineNo: 2,
-        quantity: 1,
-        modifiers: [{ modifierId: O_VIEJA, modifierName: 'Vieja', unitExtraPrice: '9.00' }],
-      }), // NEEDS_CONFIGURATION
-      line({ lineNo: 3, productId: P2 }), // UNAVAILABLE
-      line({ lineNo: 4, quantity: 3, modifiers: [] }), // sin extras: grupo obligatorio => NEEDS_CONFIGURATION
+      line({ lineNo: 1, quantity: 2 }), // disponible: 2 x 50.00 = 100.00
+      line({ lineNo: 2, productId: P2 }), // retirado
+      line({ lineNo: 3, quantity: 3 }), // disponible: 3 x 50.00 = 150.00
     ];
-    const c = catalog({
-      offers: new Map([
-        [P1, ok('50.00')],
-        [P2, { state: 'UNKNOWN', price: null }],
-      ]),
-    });
-    const { summary, lines: out } = diagnoseReorder(lines, c);
-    expect(out.map((l) => l.status)).toEqual([
-      'AVAILABLE',
-      'NEEDS_CONFIGURATION',
-      'UNAVAILABLE',
-      'NEEDS_CONFIGURATION',
-    ]);
+    const { summary } = diagnoseReorder(lines, catalog({ offers: new Map([[P1, ok('50.00')]]) }));
     expect(summary).toEqual({
-      lines: 4,
-      available: 1,
-      needsConfiguration: 2,
+      lines: 3,
+      available: 2,
       unavailable: 1,
       priceChanged: 0,
-      units: 2,
-      estimatedSubtotal: '103.20',
+      units: 5,
+      estimatedSubtotal: '250.00',
       canAddAny: true,
     });
   });
@@ -349,11 +164,10 @@ describe('diagnoseReorder (spec 024 §8.3-8.4, matriz #30-#44)', () => {
       [line()],
       catalog({ offers: new Map([[P1, ok('60.00')]]) }),
     );
-    expect(summary).toMatchObject({ priceChanged: 1, available: 1, estimatedSubtotal: '123.20' });
+    expect(summary).toMatchObject({ priceChanged: 1, available: 1, estimatedSubtotal: '120.00' });
     expect(diagnoseReorder([], catalog()).summary).toEqual({
       lines: 0,
       available: 0,
-      needsConfiguration: 0,
       unavailable: 0,
       priceChanged: 0,
       units: 0,
@@ -362,25 +176,11 @@ describe('diagnoseReorder (spec 024 §8.3-8.4, matriz #30-#44)', () => {
     });
   });
 
-  it('#44 duplicados históricos y varios grupos: diagnóstico determinista y estable entre ejecuciones', () => {
-    const l = line({
-      modifiers: [
-        { modifierId: O_QUESO, modifierName: 'Queso', unitExtraPrice: '0.20' },
-        { modifierId: O_SOYA, modifierName: 'Soya', unitExtraPrice: '1.50' },
-        { modifierId: O_SOYA, modifierName: 'Soya', unitExtraPrice: '1.50' },
-        { modifierId: id(998), modifierName: 'Zeta', unitExtraPrice: '1.00' },
-        { modifierId: O_VIEJA, modifierName: 'Vieja', unitExtraPrice: '9.00' },
-      ],
-    });
-    const a = one(l);
-    const b = one(l);
-    expect(a).toEqual(b);
-    expect(JSON.stringify(a)).toBe(JSON.stringify(b));
-    expect(a.candidate!.line.selections).toEqual([
-      { groupId: G_SALSAS, optionId: O_SOYA, quantity: 1 },
-      { groupId: G_EXTRAS, optionId: O_QUESO, quantity: 1 },
-    ]);
-    expect(codes(a)).toEqual(['OPTION_REMOVED', 'OPTION_INACTIVE']);
+  it('#44 diagnóstico determinista y estable entre ejecuciones', () => {
+    const lines = [line({ lineNo: 2 }), line({ lineNo: 1, notes: 'sin wasabi' })];
+    const a = diagnoseReorder(lines, catalog());
+    const b = diagnoseReorder([...lines].reverse(), catalog());
+    expect(b).toEqual(a);
   });
 
   it('#76 líneas idénticas no se fusionan (una por lineNo) y se ordenan por lineNo', () => {

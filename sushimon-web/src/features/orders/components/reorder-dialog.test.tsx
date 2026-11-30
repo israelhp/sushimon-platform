@@ -39,17 +39,15 @@ function line(n: number, over: Partial<OrderReorderLine> = {}): OrderReorderLine
       productName: `Producto ${n}`,
       quantity: 1,
       unitPrice: '10.00',
-      extrasPerUnit: '0.00',
-      modifiers: [],
       notes: null,
     },
-    current: { unitPrice: '10.00', extrasPerUnit: '0.00' },
+    current: { unitPrice: '10.00' },
     issues: [],
     candidate: {
-      line: { productId: `prod-${n}`, quantity: 1, selections: [] },
+      line: { productId: `prod-${n}`, quantity: 1 },
       slug: `prod-${n}`,
       note: null,
-      display: { name: `Producto ${n}`, imageUrl: null, unitPrice: '10.00', options: [] },
+      display: { name: `Producto ${n}`, imageUrl: null, unitPrice: '10.00' },
     },
     ...over,
   };
@@ -83,7 +81,6 @@ function preview(
     summary: {
       lines: lines.length,
       available: available.length,
-      needsConfiguration: lines.filter((l) => l.status === 'NEEDS_CONFIGURATION').length,
       unavailable: lines.filter((l) => l.status === 'UNAVAILABLE').length,
       priceChanged: 0,
       units: available.length,
@@ -318,7 +315,7 @@ describe('Volver a pedir (F23) · combinar con el carrito', () => {
           line(1, {
             candidate: {
               ...line(1).candidate!,
-              line: { productId: 'dumplings', quantity: 5, selections: [] },
+              line: { productId: 'dumplings', quantity: 5 },
               slug: 'dumplings',
             },
           }),
@@ -354,15 +351,6 @@ describe('Volver a pedir (F23) · diagnósticos del servidor', () => {
           { code: 'NOTE_DROPPED', severity: 'info' },
         ],
       }),
-      line(3, {
-        status: 'NEEDS_CONFIGURATION',
-        issues: [
-          issue('OPTION_REMOVED', { optionName: 'Anguila' }),
-          issue('OPTION_INACTIVE', { optionName: 'Crunch' }),
-          issue('GROUP_RULE_CHANGED', { groupName: 'Extras' }),
-          issue('REQUIRED_SELECTION_MISSING', { groupName: 'Salsa' }),
-        ],
-      }),
       line(4, {
         status: 'UNAVAILABLE',
         candidate: null,
@@ -382,24 +370,19 @@ describe('Volver a pedir (F23) · diagnósticos del servidor', () => {
       }),
     ]);
 
-  it('muestra TODOS los diagnósticos con texto (es) y estados Disponible / Necesita que lo configures / No disponible', async () => {
+  it('muestra TODOS los diagnósticos con texto (es) y estados Disponible / No disponible', async () => {
     const view = await renderStore(<Harness />, { wrapClient: previewClient(diag) });
     const dialog = await openDialog(view);
-    await within(dialog).findByTestId('group-NEEDS_CONFIGURATION');
+    await within(dialog).findByTestId('group-UNAVAILABLE');
     const text = dialog.textContent ?? '';
     for (const expected of [
       'Antes Q42.00 → ahora Q46.00 por unidad',
       'La cantidad se ajustó de 120 a 99.',
       'No copiamos tu nota anterior',
-      'La opción «Anguila» ya no se ofrece con este producto.',
-      'La opción «Crunch» no está disponible por ahora.',
-      'Las reglas de «Extras» cambiaron: elige de nuevo tus opciones.',
-      'Ahora este producto pide elegir «Salsa».',
       'Este producto ya no se vende.',
       'Este producto no está disponible por ahora.',
       'Agotado en esta sucursal.',
       'Disponible',
-      'Necesita que lo configures',
       'No disponible',
     ]) {
       expect(text, expected).toContain(expected);
@@ -409,19 +392,7 @@ describe('Volver a pedir (F23) · diagnósticos del servidor', () => {
     );
   });
 
-  it('NEEDS_CONFIGURATION no se añade sola: «Configurar» abre la ficha del producto y el carrito sigue intacto', async () => {
-    const user = userEvent.setup();
-    const view = await renderStore(<Harness />, { wrapClient: previewClient(diag) });
-    const dialog = await openDialog(view);
-    await user.click(await within(dialog).findByRole('button', { name: 'Configurar Producto 3' }));
-    expect(screen.getByTestId('sheet')).toHaveTextContent('prod-3');
-    expect(screen.queryByRole('dialog', { name: 'Volver a pedir' })).not.toBeInTheDocument();
-    expect(view.api().cart.count).toBe(0);
-    // Las no disponibles se listan SIN acción.
-    expect(screen.queryByRole('button', { name: /Configurar Producto 4/ })).not.toBeInTheDocument();
-  });
-
-  it('solo se añaden las AVAILABLE aunque haya líneas por configurar y no disponibles', async () => {
+  it('solo se añaden las AVAILABLE aunque haya líneas no disponibles', async () => {
     const user = userEvent.setup();
     const view = await renderStore(<Harness />, { wrapClient: previewClient(diag) });
     const dialog = await openDialog(view);
@@ -694,16 +665,18 @@ describe('Volver a pedir (F23) · accesibilidad', () => {
         preview([
           line(1),
           line(2, {
-            status: 'NEEDS_CONFIGURATION',
-            issues: [issue('OPTION_REMOVED', { optionName: 'Eel' })],
+            status: 'UNAVAILABLE',
+            candidate: null,
+            current: null,
+            issues: [issue('PRODUCT_REMOVED', { severity: 'blocking' })],
           }),
         ]),
       ),
     });
     const dialog = await openDialog(view, 'Order again');
-    await within(dialog).findByTestId('group-NEEDS_CONFIGURATION');
-    expect(dialog).toHaveTextContent('The option “Eel” is no longer offered with this product.');
+    await within(dialog).findByTestId('group-UNAVAILABLE');
+    expect(dialog).toHaveTextContent('This product is no longer sold.');
     expect(within(dialog).getByRole('button', { name: 'Add to cart' })).toBeEnabled();
-    expect(dialog).toHaveTextContent('Needs your configuration');
+    expect(dialog).toHaveTextContent('Unavailable');
   });
 });

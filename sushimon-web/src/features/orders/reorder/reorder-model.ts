@@ -67,22 +67,20 @@ export const needsReplaceConfirmation = (plan: MergePlan, mode: MergeMode): bool
 
 export interface GroupedLines {
   available: OrderReorderLine[];
-  needsConfiguration: OrderReorderLine[];
   unavailable: OrderReorderLine[];
 }
 
 /** Líneas por estado conservando el orden del pedido original (`lineNo`). Un estado futuro desconocido se trata como no disponible. */
 export function groupLines(preview: Pick<OrderReorderPreview, 'lines'>): GroupedLines {
-  const out: GroupedLines = { available: [], needsConfiguration: [], unavailable: [] };
+  const out: GroupedLines = { available: [], unavailable: [] };
   for (const line of preview.lines) {
     if (line.status === 'AVAILABLE') out.available.push(line);
-    else if (line.status === 'NEEDS_CONFIGURATION') out.needsConfiguration.push(line);
     else out.unavailable.push(line);
   }
   return out;
 }
 
-/** Solo las `AVAILABLE` con candidata se añaden. Las que piden configurar NO entran al carrito hasta que el cliente confirma en la ficha. */
+/** Solo las `AVAILABLE` con candidata se añaden. Las no disponibles no entran al carrito. */
 export const addableLines = (preview: Pick<OrderReorderPreview, 'lines'>): OrderReorderLine[] =>
   preview.lines.filter((l) => l.status === 'AVAILABLE' && l.candidate !== null);
 
@@ -100,40 +98,22 @@ export function priceChangeOf(
 export const displayIssues = (line: Pick<OrderReorderLine, 'issues'>): OrderReorderIssue[] =>
   line.issues.filter((i) => i.code !== 'PRICE_CHANGED');
 
-/** Línea del carrito F18 desde la candidata del servidor (ids, selecciones ordenadas y presentación vigente). `null` si algo no es válido. */
+/** Línea del carrito F18 desde la candidata del servidor (ids, cantidad y presentación vigente). `null` si algo no es válido. */
 export function toAddInput(line: OrderReorderLine, branchId: string): AddToCartInput | null {
   const candidate = line.candidate;
   if (!candidate) return null;
   const unitCents = amountToCents(candidate.display.unitPrice);
   if (unitCents === null) return null;
-  const options: AddToCartInput['display']['options'] = [];
-  for (const o of candidate.display.options) {
-    const extraCents = amountToCents(o.extraPrice);
-    if (extraCents === null) return null;
-    options.push({
-      groupId: o.groupId,
-      optionId: o.optionId,
-      groupName: o.groupName,
-      optionName: o.optionName,
-      extraCents,
-    });
-  }
   return {
     productId: candidate.line.productId,
     slug: candidate.slug,
     branchId,
     quantity: candidate.line.quantity,
     note: candidate.note ?? '',
-    selections: candidate.line.selections.map((s) => ({
-      groupId: s.groupId,
-      optionId: s.optionId,
-      quantity: s.quantity ?? 1,
-    })),
     display: {
       name: candidate.display.name,
       imageUrl: candidate.display.imageUrl,
       unitCents,
-      options,
     },
   };
 }

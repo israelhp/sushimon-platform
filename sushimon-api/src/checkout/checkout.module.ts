@@ -8,7 +8,6 @@ import type { Env } from '../config/env.js';
 import { CustomersModule } from '../customers/customers.module.js';
 import { DeliveryCoverageModule } from '../delivery-coverage/delivery-coverage.module.js';
 import { LocationsModule } from '../locations/locations.module.js';
-import { ModifiersModule } from '../modifiers/modifiers.module.js';
 import { PromotionsModule } from '../promotions/promotions.module.js';
 import { checkoutBodyLimitMiddleware } from './checkout-body-limit.middleware.js';
 import { CHECKOUT_DB_GATE, CHECKOUT_QUOTE_SECRET_TOKEN, checkoutBusy } from './checkout-errors.js';
@@ -17,13 +16,12 @@ import { CheckoutController } from './checkout.controller.js';
 import { QuoteTokenVerifier } from './quote-token.verifier.js';
 
 /**
- * F19: cotización de checkout. Capa de COMPOSICIÓN: importa solo los lectores exportados de `branch-products`, `modifiers`,
+ * F19: cotización de checkout. Capa de COMPOSICIÓN: importa solo los lectores exportados de `branch-products`,
  * `promotions`, `branch-schedule`, `delivery-coverage`, `customers` y `locations`; `OrdersModule` (F20) la importa para recotizar (`CheckoutQuoteService`) y verificar el token (`QuoteTokenVerifier`); no importa `store` (sin ciclos). No escribe en la BD ni tiene migración.
  */
 @Module({
   imports: [
     BranchProductsModule,
-    ModifiersModule,
     PromotionsModule,
     BranchScheduleModule,
     DeliveryCoverageModule,

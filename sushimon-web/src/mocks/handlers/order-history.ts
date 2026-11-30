@@ -16,12 +16,7 @@ import {
   fail,
   normalizeOrderNumber,
 } from '../domain';
-import {
-  diagnoseReorder,
-  type CatalogView,
-  type DiagGroup,
-  type ReorderSourceLine,
-} from '../order-reorder';
+import { diagnoseReorder, type CatalogView, type ReorderSourceLine } from '../order-reorder';
 import { UUID_SHAPE, ensurePlacedRecord, syncFromDraft } from '../order-history';
 import { PUBLIC_OF, TERMINAL } from '../order-tracking';
 import type { MockStore, PlacedOrderRecord } from '../store';
@@ -255,7 +250,6 @@ export const getOrderReceipt: Handler = (req): OrderReceipt => {
     promotions: d.promotions,
     notes: d.notes,
     subtotal: d.subtotal,
-    extrasTotal: d.extrasTotal,
     discountTotal: d.discountTotal,
     deliveryFee: d.deliveryFee,
     total: d.total,
@@ -264,25 +258,6 @@ export const getOrderReceipt: Handler = (req): OrderReceipt => {
 };
 
 // ── POST /v1/orders/{id}/reorder-preview ───────────────────────────────────────────────────
-
-function groupsOf(store: MockStore, productId: string): DiagGroup[] {
-  return (store.productModifierGroups[productId] ?? []).flatMap((groupId) => {
-    const group = store.modifierGroups.find((g) => g.id === groupId);
-    if (!group) return [];
-    return [
-      {
-        id: group.id,
-        name: group.name,
-        minSelect: group.minSelect,
-        maxSelect: group.maxSelect,
-        active: group.active,
-        options: store.modifiers
-          .filter((m) => m.groupId === group.id)
-          .map((m) => ({ id: m.id, name: m.name, extraPrice: m.extraPrice, active: m.active })),
-      },
-    ];
-  });
-}
 
 function catalogView(store: MockStore, branchId: string, branchActive: boolean): CatalogView {
   return {
@@ -303,7 +278,6 @@ function catalogView(store: MockStore, branchId: string, branchActive: boolean):
         unitCents: priceToCents(effectivePriceAt(store, p, branchId)) ?? 0,
       };
     },
-    groups: (productId) => groupsOf(store, productId),
   };
 }
 
@@ -316,12 +290,6 @@ function sourceLines(record: PlacedOrderRecord): ReorderSourceLine[] {
       productName: l.productName,
       quantity: l.quantity,
       unitCents: moneyToCents(l.unitPrice) ?? 0,
-      extrasPerUnitCents: moneyToCents(l.extrasPerUnit) ?? 0,
-      modifiers: l.modifiers.map((m, j) => ({
-        modifierId: refs?.modifiers[j]?.modifierId ?? null,
-        name: m.name,
-        extraCents: moneyToCents(m.extraPrice) ?? 0,
-      })),
       notes: l.notes,
     };
   });

@@ -159,8 +159,7 @@ export function PromosScreen() {
             <div className="notice">
               <TriangleAlert className="mt-0.5 h-[18px] w-[18px] flex-none" aria-hidden="true" />
               <div>
-                {anyItems ? `${t('indicativeNote')} ` : ''}
-                {t('extrasNote')}
+                {anyItems ? t('indicativeNote') : ''}
                 {anyDineIn ? ` ${t('disclaimerSuffix')}` : ''}
               </div>
             </div>

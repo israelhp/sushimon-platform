@@ -278,10 +278,9 @@ export class FakeOrdersRepo {
     );
 }
 
-/** Lector de nombres en memoria; cuenta las llamadas (presupuesto: UNA lectura por pedido, 3 consultas por lote). */
+/** Lector de nombres en memoria; cuenta las llamadas (presupuesto: UNA lectura por pedido, 2 consultas por lote). */
 export class FakeSnapshotReader {
   calls = 0;
-  modifierNames = new Map<string, string>();
   promotionNames = new Map<string, string>();
   productNames = new Map<string, string>();
   missingProducts = new Set<string>();
@@ -289,7 +288,6 @@ export class FakeSnapshotReader {
 
   read(input: {
     productIds: readonly string[];
-    modifierIds: readonly string[];
     promotionIds: readonly string[];
   }): Promise<SnapshotNames> {
     this.calls += 1;
@@ -301,13 +299,10 @@ export class FakeSnapshotReader {
         this.productNames.get(id) ?? this.h.world.products.get(id)?.name ?? `P ${id}`,
       );
     }
-    const modifiers = new Map(
-      input.modifierIds.map((id) => [id, this.modifierNames.get(id) ?? `Extra ${id.slice(-4)}`]),
-    );
     const promotions = new Map(
       input.promotionIds.map((id) => [id, this.promotionNames.get(id) ?? `Promo ${id.slice(-4)}`]),
     );
-    return Promise.resolve({ products, modifiers, promotions });
+    return Promise.resolve({ products, promotions });
   }
 }
 

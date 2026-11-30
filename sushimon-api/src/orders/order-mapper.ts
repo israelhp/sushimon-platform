@@ -63,18 +63,12 @@ export function toOrderDetail(order: OrderRecord): OrderDetailDto {
     currency: 'GTQ',
     lines: order.items.map((item) => {
       const unit = cents(item.unitPrice);
-      const extras = cents(item.extrasPerUnit);
-      const subtotal = (unit + extras) * item.quantity;
+      const subtotal = unit * item.quantity;
       const discount = cents(item.lineDiscount);
       return {
         productName: item.productName,
         quantity: item.quantity,
         unitPrice: money(item.unitPrice),
-        modifiers: item.modifiers.map((m) => ({
-          name: m.modifierName,
-          extraPrice: money(m.unitExtraPrice),
-        })),
-        extrasPerUnit: money(item.extrasPerUnit),
         lineSubtotal: centsToDecimal(subtotal),
         discount: money(item.lineDiscount),
         lineTotal: centsToDecimal(subtotal - discount),
@@ -93,7 +87,6 @@ export function toOrderDetail(order: OrderRecord): OrderDetailDto {
     contact: { fullName: order.customerName, phoneMasked: maskPhone(order.customerPhone) },
     notes: order.notes,
     subtotal: money(order.subtotal),
-    extrasTotal: money(order.extrasTotal),
     discountTotal: money(order.discountTotal),
     deliveryFee: money(order.deliveryFee),
     total: money(order.total),

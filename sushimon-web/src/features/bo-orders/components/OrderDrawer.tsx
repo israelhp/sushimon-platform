@@ -386,11 +386,6 @@ function DrawerBody({
               <span className="qty">{line.quantity}×</span>
               <span className="grow">
                 {line.productName}
-                {line.modifiers.map((m, j) => (
-                  <span key={`${m.name}-${j}`} className="muted xs" style={{ display: 'block' }}>
-                    + {m.name}
-                  </span>
-                ))}
                 {line.notes ? (
                   <>
                     <br />
@@ -417,12 +412,6 @@ function DrawerBody({
             <span>{td('subtotal')}</span>
             <span className="num">{money(order.subtotal)}</span>
           </div>
-          {Number(order.extrasTotal) > 0 ? (
-            <div className="tline">
-              <span>{td('extras')}</span>
-              <span className="num">{money(order.extrasTotal)}</span>
-            </div>
-          ) : null}
           {Number(order.discountTotal) > 0 ? (
             <div className="tline">
               <span>{td('discount')}</span>

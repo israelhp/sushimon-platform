@@ -17,7 +17,6 @@ describe('toOrderReceipt (spec 024 §4.2)', () => {
         'deliveryFee',
         'discountTotal',
         'displayNumber',
-        'extrasTotal',
         'fiscalStatus',
         'fulfillment',
         'generatedAt',
@@ -83,7 +82,7 @@ describe('toOrderReceipt (spec 024 §4.2)', () => {
     const detail = toOrderDetail(sourceToOrderRecord(s));
     expect(receipt.lines).toEqual(detail.lines);
     expect(receipt.promotions).toEqual(detail.promotions);
-    for (const k of ['subtotal', 'extrasTotal', 'discountTotal', 'deliveryFee', 'total'] as const) {
+    for (const k of ['subtotal', 'discountTotal', 'deliveryFee', 'total'] as const) {
       expect(receipt[k]).toBe(detail[k]);
     }
     const cents = (v: string) => Math.round(Number(v) * 100);
@@ -92,10 +91,9 @@ describe('toOrderReceipt (spec 024 §4.2)', () => {
     );
     expect(receipt.lines[0]).toMatchObject({
       unitPrice: '80.00',
-      extrasPerUnit: '5.00',
-      lineSubtotal: '170.00',
+      lineSubtotal: '160.00',
       discount: '20.00',
-      lineTotal: '150.00',
+      lineTotal: '140.00',
       notes: 'bien frío',
     });
   });

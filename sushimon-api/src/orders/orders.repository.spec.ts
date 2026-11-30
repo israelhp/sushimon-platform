@@ -20,7 +20,6 @@ const order = (over: Partial<NewOrder> = {}): NewOrder => ({
   deliveryProvider: null,
   notes: null,
   subtotal: '170.00',
-  extrasTotal: '0.00',
   discountTotal: '0.00',
   deliveryFee: '0.00',
   total: '170.00',
@@ -33,9 +32,7 @@ const order = (over: Partial<NewOrder> = {}): NewOrder => ({
       productName: 'Roll',
       quantity: 2,
       unitPrice: '85.00',
-      extrasPerUnit: '0.00',
       lineDiscount: '0.00',
-      modifiers: [],
     },
   ],
   promotions: [],
@@ -75,7 +72,6 @@ function fakeTx(
     },
     orderAddress: { create: rec('address', {}) },
     orderItem: { createMany: rec('items', { count: 1 }) },
-    orderItemModifier: { createMany: rec('modifiers', { count: 1 }) },
     orderPromotion: { createMany: rec('promotions', { count: 1 }) },
     orderStatusHistory: { create: rec('history', {}) },
     // F24: CTE `payments` + `payment_events` en UNA sentencia; devuelve las filas insertadas (1 = pago creado).
@@ -167,7 +163,7 @@ describe('OrdersRepository.createOrder (F20: orden y alcance de la transacción)
     expect(JSON.stringify(prisma.$transaction.mock.calls[0]?.[1])).toContain('ReadCommitted');
   });
 
-  it('DELIVERY escribe la dirección; extras y promociones por lote solo si existen; autenticado no crea token', async () => {
+  it('DELIVERY escribe la dirección; promociones por lote solo si existen; autenticado no crea token', async () => {
     const { repo, log, tx } = fakeTx(1);
     await repo.createOrder(
       claim,
@@ -191,9 +187,7 @@ describe('OrdersRepository.createOrder (F20: orden y alcance de la transacción)
             productName: 'Roll',
             quantity: 1,
             unitPrice: '85.00',
-            extrasPerUnit: '5.00',
             lineDiscount: '8.50',
-            modifiers: [{ modifierId: 'm1', modifierName: 'Aguacate', unitExtraPrice: '5.00' }],
           },
         ],
         promotions: [{ promotionId: 'x1', promotionName: 'Diez', amount: '8.50' }],
@@ -204,7 +198,6 @@ describe('OrdersRepository.createOrder (F20: orden y alcance de la transacción)
       'order',
       'address',
       'items',
-      'modifiers',
       'promotions',
       'history',
       'payment',

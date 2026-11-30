@@ -8,7 +8,7 @@ import { formatMoney } from '@/lib/format';
 import type { CheckoutData } from '../use-checkout-data';
 
 /**
- * Desglose de importes del resumen. SOLO muestra valores del SERVIDOR (subtotal, extras, descuento, tarifa y total). Mientras se
+ * Desglose de importes del resumen. SOLO muestra valores del SERVIDOR (subtotal, descuento, tarifa y total). Mientras se
  * recalcula se conserva la última respuesta de la MISMA sesión atenuada y rotulada «Actualizando…» (`aria-busy`): nunca se
  * presenta como vigente ni habilita nada. Sin respuesta previa hay un esqueleto; sin cotización posible (error, sin dirección…)
  * solo el subtotal local rotulado «estimado». Los anuncios van en UNA región `aria-live` del flujo, no aquí.
@@ -65,7 +65,6 @@ export function QuoteBreakdown({ data }: { data: CheckoutData }) {
   }
 
   const subtotal = moneyToCents(quote.subtotal);
-  const extras = moneyToCents(quote.extrasTotal) ?? 0;
   const discount = moneyToCents(quote.discountTotal) ?? 0;
   const fee = moneyToCents(quote.deliveryFee);
   const total = moneyToCents(quote.total);
@@ -87,11 +86,6 @@ export function QuoteBreakdown({ data }: { data: CheckoutData }) {
         <span className="text-muted">{t('quote.subtotal')}</span>
         <span data-testid="summary-subtotal">{subtotal === null ? '—' : money(subtotal)}</span>
       </div>
-      {extras > 0 ? (
-        <div className="flex justify-between text-[13px] text-muted">
-          <span>{t('quote.includesExtras', { a: money(extras) })}</span>
-        </div>
-      ) : null}
       {discount > 0 ? (
         <div className="flex justify-between text-success">
           <span>

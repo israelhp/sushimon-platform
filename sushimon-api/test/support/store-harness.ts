@@ -6,8 +6,6 @@ import type { BranchAvailabilityService } from '../../src/branch-schedule/branch
 import type { BranchAvailabilityDto } from '../../src/branch-schedule/dto/branch-schedule-responses.dto.js';
 import type { BranchesQueryService } from '../../src/branches/branches-query.service.js';
 import { MediaUrlService } from '../../src/media/media-url.service.js';
-import { ModifiersQueryService } from '../../src/modifiers/modifiers-query.service.js';
-import type { ModifiersRepository } from '../../src/modifiers/modifiers.repository.js';
 import { ProductsQueryService } from '../../src/products/products-query.service.js';
 import type { ProductsRepository } from '../../src/products/products.repository.js';
 import { PromotionTimeService } from '../../src/promotions/promotion-time.service.js';
@@ -18,7 +16,6 @@ import { StoreCatalogService } from '../../src/store/store-catalog.service.js';
 import { StoreProductService } from '../../src/store/store-product.service.js';
 import { bid, bpid, fakeProduct, FakeBranchProductsRepo } from './fake-branch-products-repo.js';
 import { FakeBannersRepo } from './fake-banners-repo.js';
-import { FakeModifiersRepo } from './fake-modifiers-repo.js';
 import { FakePromotionsRepo } from './fake-promotions-repo.js';
 import { FakeStoreCatalogRepo } from './fake-store-catalog-repo.js';
 import { mediaConfig } from './media-harness.js';
@@ -110,13 +107,9 @@ export function storeHarness(opts: { concurrency?: number } = {}) {
   const banners = new PublicBannersReader(bannersRepo.asReadRepository(), urls);
 
   const availability = availabilityStub();
-  const modifiersRepo = new FakeModifiersRepo();
-  const offerSpy = vi.spyOn(modifiersRepo, 'findOffer');
-  const modifiers = new ModifiersQueryService(modifiersRepo as unknown as ModifiersRepository);
   const productsQuery = new ProductsQueryService(
     productsRepo.repo as unknown as ProductsRepository,
     categoriesQuery,
-    modifiers,
   );
 
   const catalog = new StoreCatalogService(
@@ -211,7 +204,6 @@ export function storeHarness(opts: { concurrency?: number } = {}) {
       ]) {
         list.length = 0;
       }
-      offerSpy.mockClear();
       categoriesRepo.findAllNodes.mockClear();
       branches.getStatus.mockClear();
       branches.getPublicById.mockClear();
@@ -222,7 +214,6 @@ export function storeHarness(opts: { concurrency?: number } = {}) {
       promotionsRepo.calls.length +
       bannersRepo.calls.length +
       productsRepo.repo.calls.length +
-      offerSpy.mock.calls.length +
       categoriesRepo.findAllNodes.mock.calls.length +
       branches.getStatus.mock.calls.length +
       branches.getPublicById.mock.calls.length,

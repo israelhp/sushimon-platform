@@ -1,4 +1,4 @@
-import type { AddToCartInput, CartSelection } from '@/lib/cart-rules';
+import type { AddToCartInput } from '@/lib/cart-rules';
 import { amountToCents } from '@/lib/cart-rules';
 import { createSeedStore } from '@/mocks/seed';
 
@@ -14,8 +14,6 @@ export function cartInput(
   note = '',
   options: {
     branchId?: string;
-    selections?: readonly CartSelection[];
-    options?: AddToCartInput['display']['options'];
     unitCents?: number;
   } = {},
 ): AddToCartInput {
@@ -26,12 +24,10 @@ export function cartInput(
     branchId: options.branchId ?? 'sucursal-1',
     quantity,
     note,
-    selections: options.selections ?? [],
     display: {
       name: product?.name ?? productId,
       imageUrl: null,
       unitCents: options.unitCents ?? (product ? (amountToCents(product.basePrice) ?? 0) : 0),
-      options: options.options ?? [],
     },
   };
 }
