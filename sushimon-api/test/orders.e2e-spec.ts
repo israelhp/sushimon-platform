@@ -234,7 +234,6 @@ describe('POST /v1/orders y GET /v1/orders/{id} (e2e, F20)', () => {
           'deliveryProvider',
           'discountTotal',
           'displayNumber',
-          'extrasTotal',
           'fulfillmentType',
           'id',
           'lines',

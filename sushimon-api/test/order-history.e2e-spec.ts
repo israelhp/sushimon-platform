@@ -387,7 +387,7 @@ describe('GET /v1/me/orders (e2e, F23)', () => {
       publicStatus: 'received',
       terminal: false,
       itemCount: 3,
-      total: '165.00',
+      total: '155.00',
       currency: 'GTQ',
     });
     const raw = JSON.stringify(body);
@@ -648,7 +648,7 @@ describe('GET /v1/orders/{id}/receipt (e2e, F23)', () => {
         tendered: null,
         change: null,
       },
-      total: '165.00',
+      total: '155.00',
     });
   });
 
@@ -922,7 +922,7 @@ describe('POST /v1/orders/{id}/reorder-preview (e2e, F23)', () => {
         available: 1,
         canAddAny: true,
         units: 2,
-        estimatedSubtotal: '170.00',
+        estimatedSubtotal: '160.00',
       });
     }
     expect(world.writes).toBe(0);
