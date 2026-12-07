@@ -24,9 +24,12 @@ for (const theme of ['light', 'dark'] as const) {
     const slides = carousel.locator('article');
     await expect(slides.first()).toBeVisible({ timeout: 90_000 });
     await expect(slides).toHaveCount(3);
-    // Alturas fijas por punto de corte (esqueleto y diapositiva miden lo mismo): sin CLS al llegar los datos.
-    const height = await slides.first().evaluate((el) => el.getBoundingClientRect().height);
-    expect([132, 156, 176, 220]).toContain(Math.round(height));
+    // Proporción 3:1 (esqueleto y diapositiva miden lo mismo, la imagen se ve completa): sin CLS al llegar los datos.
+    const box = await slides.first().evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return { width: r.width, height: r.height };
+    });
+    expect(Math.abs(box.width / box.height - 3)).toBeLessThan(0.05);
     expect(await noHorizontalOverflow(page)).toBe(true);
     await carousel.getByRole('button', { name: 'Ir a la promoción 2' }).tap();
     await expect(carousel.getByRole('button', { name: 'Ir a la promoción 2' })).toHaveAttribute(

@@ -209,9 +209,7 @@ describe('PromoCarousel con banners del servidor', () => {
     const skeleton = container.querySelector('section[aria-busy="true"]');
     // La primera consulta aún puede estar en vuelo en este punto.
     if (skeleton) {
-      expect(skeleton.querySelector('.animate-pulse')?.className).toMatch(
-        /h-\[176px\].*lg:h-\[240px\]/,
-      );
+      expect(skeleton.querySelector('.animate-pulse')?.className).toMatch(/aspect-\[3\/1\]/);
     }
     await waitFor(() => expect(slides().length).toBe(3));
   });
