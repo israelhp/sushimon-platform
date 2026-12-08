@@ -537,9 +537,9 @@
 [data-zone='store'] .home-photo-bg {
   --home-veil: linear-gradient(
     180deg,
-    rgb(var(--bg) / 0.55) 0%,
-    rgb(var(--bg) / 0.6) 70%,
-    rgb(var(--bg) / 0.75) 100%
+    rgb(var(--bg) / 0.88) 0%,
+    rgb(var(--bg) / 0.9) 70%,
+    rgb(var(--bg) / 0.95) 100%
   );
   background-color: rgb(var(--bg));
   background-image: var(--home-veil), url('/brand/restaurant/fondo-movil.webp');

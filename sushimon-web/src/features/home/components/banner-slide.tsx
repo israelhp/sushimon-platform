@@ -5,9 +5,12 @@ import { cn } from '@/lib/cn';
 import type { StoreBanner } from '@/lib/data-access/models';
 import { displayMediaSrc } from '@/lib/media-simulated';
 
-/** Alturas fijas por punto de corte (se reservan también en el esqueleto de carga: sin desplazamiento de diseño, CLS). */
-export const BANNER_HEIGHT_CLASSES =
-  'h-[176px] midh:h-[156px] short:h-[132px] sm:h-[220px] lg:h-[240px]';
+/**
+ * Mismo ancho que las acciones de abajo. 3:1 (la de la imagen que se prepara al subirla) hasta tablet: se ve completa. En escritorio
+ * 4:1 (≈ 300 px de alto con 1200 px de ancho, no 400): solo recorta ~12 % arriba y abajo, donde la imagen es margen, y los botones
+ * quedan a la vista. Es una proporción (no una altura fija): el esqueleto reserva lo mismo y no hay CLS.
+ */
+export const BANNER_HEIGHT_CLASSES = 'aspect-[3/1] lg:aspect-[4/1]';
 
 export type BannerSlideData = Pick<StoreBanner, 'alt'> & { image: { url: string | null } };
 

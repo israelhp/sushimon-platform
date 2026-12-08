@@ -31,5 +31,8 @@ auditConfig:
 
 # GHSA-7589-6fvf-x4pw (ReDoS en `effect` <= 3.22.0, transitiva de prisma > @prisma/config): se fuerza la versión corregida.
 # Retirar cuando Prisma publique una versión que ya dependa de effect >= 3.22.1.
+# GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh, GHSA-w3gc-668g-rf8f (inyección de comandos/argumentos en Windows en `cross-spawn` 7.0.x, transitiva de prisma > @prisma/dev > foreground-child): se fuerza >= 7.1.1.
+# Retirar cuando Prisma publique una versión que ya dependa de cross-spawn >= 7.1.1.
 overrides:
   'effect@<3.22.1': '^3.22.1'
+  'cross-spawn@>=7.0.0 <7.1.1': '^7.1.1'

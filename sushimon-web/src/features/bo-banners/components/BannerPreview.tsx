@@ -47,9 +47,9 @@ export function BannerPreview({ values }: { values: BannerFormValues }) {
           className={cn(
             'overflow-hidden rounded-3xl',
             device === 'mobile'
-              ? 'h-[176px] w-[360px] max-w-full'
+              ? 'aspect-[3/1] w-[360px] max-w-full'
               : device === 'mobileSmall'
-                ? 'h-[176px] w-[320px] max-w-full'
+                ? 'aspect-[3/1] w-[320px] max-w-full'
                 : cn('w-full', BANNER_HEIGHT_CLASSES),
           )}
         >
