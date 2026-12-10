@@ -25,7 +25,6 @@ const line = (
   index: number,
   unitCents: number,
   quantity: number,
-  extrasPerUnitCents = 0,
   over: Partial<EngineLine> = {},
 ): EngineLine => ({
   index,
@@ -33,8 +32,6 @@ const line = (
   quantity,
   status: 'OK',
   unitCents,
-  extrasPerUnitCents,
-  modifiers: [],
   previousUnitPrice: null,
   ...over,
 });
@@ -91,16 +88,6 @@ describe('quote-engine (F19, filas 12, 15 y 16)', () => {
     expect(capped.amounts.lines[0]).toMatchObject({ discount: '10.00', lineTotal: '0.00' });
   });
 
-  it('los extras no se descuentan ni cuentan para el tope', () => {
-    const r = run([line(0, 1000, 2, 300)], [promo({ kind: 'FIXED_AMOUNT', value: '50.00' })]);
-    expect(r.amounts.lines[0]).toMatchObject({
-      lineSubtotal: '26.00',
-      discount: '20.00',
-      lineTotal: '6.00',
-    });
-    expect(r.amounts.extrasTotal).toBe('6.00');
-  });
-
   it('una promoción por línea: la de mayor ahorro; id menor desempata; sin apilar', () => {
     const a = promo({ id: '00000000-0000-4000-8000-00000000f00a', value: '10.00' });
     const b = promo({ id: '00000000-0000-4000-8000-00000000f00b', value: '25.00' });
@@ -155,7 +142,7 @@ describe('quote-engine (F19, filas 12, 15 y 16)', () => {
   it('líneas no comprables: importes null, no suman y total null; las demás se calculan', () => {
     const r = run([
       line(0, 1000, 2),
-      line(1, null as unknown as number, 1, 0, { status: 'NOT_FOUND', unitCents: null }),
+      line(1, null as unknown as number, 1, { status: 'NOT_FOUND', unitCents: null }),
     ]);
     expect(r.amounts.lines[1]).toMatchObject({
       unitPrice: null,
@@ -169,8 +156,8 @@ describe('quote-engine (F19, filas 12, 15 y 16)', () => {
 
   it('PRICE_CHANGED es comprable y suma; el eco solo aparece en esa línea', () => {
     const r = run([
-      line(0, 1000, 1, 0, { status: 'PRICE_CHANGED', previousUnitPrice: '9.00' }),
-      line(1, 500, 1, 0, { previousUnitPrice: '4.00' }),
+      line(0, 1000, 1, { status: 'PRICE_CHANGED', previousUnitPrice: '9.00' }),
+      line(1, 500, 1, { previousUnitPrice: '4.00' }),
     ]);
     expect(r.amounts.lines.map((l) => l.previousUnitPrice)).toEqual(['9.00', null]);
     expect(r.amounts.total).toBe('15.00');
@@ -196,7 +183,7 @@ describe('quote-engine (F19, filas 12, 15 y 16)', () => {
     };
     for (let i = 0; i < 1000; i++) {
       const lines = Array.from({ length: 1 + next(8) }, (_, idx) =>
-        line(idx, 1 + next(200_000), 1 + next(99), next(2) ? next(5000) : 0),
+        line(idx, 1 + next(200_000), 1 + next(99)),
       );
       const promos: EvaluatorPromotion[] = [];
       if (next(2))

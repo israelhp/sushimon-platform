@@ -48,9 +48,7 @@ for (const theme of ['light', 'dark'] as const) {
   });
 }
 
-test('móvil · la tarjeta agrega directo si no hay extras y abre la ficha si los hay', async ({
-  page,
-}) => {
+test('móvil · la tarjeta agrega directo', async ({ page }) => {
   await page.addInitScript(
     ([mode]) => localStorage.setItem('monsushi-order-mode-v1', mode!),
     [deliveryMode('sucursal-1')],
@@ -62,11 +60,11 @@ test('móvil · la tarjeta agrega directo si no hay extras y abre la ficha si lo
   await expect(page.getByRole('button', { name: 'Quitar uno de Dumplings' })).toBeVisible();
   const cart = JSON.parse((await page.evaluate((k) => localStorage.getItem(k), CART_KEY))!);
   expect(cart.lines).toHaveLength(1);
-  expect(cart.lines[0]).toMatchObject({ productId: 'dumplings', quantity: 1, selections: [] });
+  expect(cart.lines[0]).toMatchObject({ productId: 'dumplings', quantity: 1 });
   await page.getByRole('button', { name: 'Agregar Sushi Pizza a tu pedido' }).click();
-  await expect(page.getByRole('dialog', { name: 'Sushi Pizza' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Quitar uno de Sushi Pizza' })).toBeVisible();
   const after = JSON.parse((await page.evaluate((k) => localStorage.getItem(k), CART_KEY))!);
-  expect(after.lines).toHaveLength(1);
+  expect(after.lines).toHaveLength(2);
 });
 
 test('móvil · /menu con un carrito persistido de varios productos únicos NO pide fichas hasta abrir el cajón', async ({

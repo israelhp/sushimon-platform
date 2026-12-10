@@ -45,7 +45,7 @@ function Fact({ icon, label, children }: { icon: ReactNode; label: string; child
 /**
  * F20 — «Pedido recibido»: el pedido PERSISTIDO tal como lo devuelve la API (`OrderDetail`). Es honesto: dice «recibido», no
  * «aceptado» ni «pagado»; el método de pago es solo una PREFERENCIA y no se afirma ningún cobro. Número `MON-000000`, estado real
- * (`pending`), líneas con extras, importes, entrega/retiro y contacto ENMASCARADO tal cual lo entrega el servidor. No calcula
+ * (`pending`), líneas, importes, entrega/retiro y contacto ENMASCARADO tal cual lo entrega el servidor. No calcula
  * importes ni muestra línea de tiempo (seguimiento: F21). `simulated` rotula el pedido del adaptador mock.
  */
 export function OrderReceived({
@@ -201,11 +201,6 @@ export function OrderReceived({
                   <p className="m-0 font-bold">
                     {line.quantity} × {line.productName}
                   </p>
-                  {line.modifiers.length > 0 ? (
-                    <p className="m-0 text-[13px] text-muted">
-                      {t('extras')}: {line.modifiers.map((m) => m.name).join(', ')}
-                    </p>
-                  ) : null}
                   {line.notes ? <p className="m-0 text-[13px] text-muted">{line.notes}</p> : null}
                 </div>
                 <span className="flex-none font-bold">{money(line.lineTotal)}</span>

@@ -124,23 +124,6 @@ export type AttachProductMediaRequest = S['AttachProductMediaRequest'];
 export type AdminProductMediaList = S['AdminProductMediaList'];
 export type CreateProductRequest = S['CreateProductRequest'];
 export type UpdateProductRequest = S['UpdateProductRequest'];
-/** F12: modificadores (grupos y opciones). Los importes extra son CADENAS decimales (`"5.00"`). */
-export type ModifierExtraPrice = S['ModifierExtraPrice'];
-export type PublicModifierOption = S['PublicModifierOption'];
-export type PublicModifierGroup = S['PublicModifierGroup'];
-export type AdminModifier = S['AdminModifier'];
-export type AdminModifierList = S['AdminModifierList'];
-export type AdminModifierGroupSummary = S['AdminModifierGroupSummary'];
-export type AdminModifierGroup = S['AdminModifierGroup'];
-export type AdminModifierGroupPage = S['AdminModifierGroupPage'];
-export type AdminProductModifiers = S['AdminProductModifiers'];
-export type ModifierOptionInput = S['ModifierOptionInput'];
-export type CreateModifierGroupRequest = S['CreateModifierGroupRequest'];
-export type UpdateModifierGroupRequest = S['UpdateModifierGroupRequest'];
-export type CreateModifierRequest = S['CreateModifierRequest'];
-export type UpdateModifierRequest = S['UpdateModifierRequest'];
-export type ReorderModifiersRequest = S['ReorderModifiersRequest'];
-export type ReplaceProductModifierGroupsRequest = S['ReplaceProductModifierGroupsRequest'];
 /** Disponibilidad de un PRODUCTO por sucursal (borrador del catálogo; no confundir con `BranchAvailability`, F08). */
 export type ProductBranchAvailability = S['DraftBranchAvailability'];
 /** F13: precio y disponibilidad por sucursal (overlay público, matrices administrativas y escrituras). */
@@ -220,7 +203,6 @@ export type OrderPaymentPreference = S['OrderPaymentPreference'];
 export type OrderContactInput = S['OrderContactInput'];
 export type OrderDeliveryAddressInput = S['OrderDeliveryAddressInput'];
 export type OrderCreateRequest = S['OrderCreateRequest'];
-export type OrderDetailModifier = S['OrderDetailModifier'];
 export type OrderDetailLine = S['OrderDetailLine'];
 export type OrderDetailPromotion = S['OrderDetailPromotion'];
 export type OrderDetailAddress = S['OrderDetailAddress'];

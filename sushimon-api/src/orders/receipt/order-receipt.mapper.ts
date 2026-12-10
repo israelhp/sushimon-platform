@@ -7,7 +7,7 @@ export const RECEIPT_TIME_ZONE = 'America/Guatemala';
 
 /**
  * `OrderSource` -> `OrderReceipt` (contrato F23). Función pura: `now` se inyecta. Reutiliza `toOrderDetail` (F20) para que líneas,
- * extras, descuentos, importes, teléfono enmascarado sean EXACTAMENTE los de `getOrder`; el pago es el del recibo (F24: importe pagado, efectivo entregado y cambio solo con `PAID`);
+ * descuentos, importes, teléfono enmascarado sean EXACTAMENTE los de `getOrder`; el pago es el del recibo (F24: importe pagado, efectivo entregado y cambio solo con `PAID`);
  * aquí solo se SELECCIONAN campos: ni `id` (pedido, sucursal), ni tokens, correo, coordenadas, motivo, historial, actor ni
  * `updatedAt`. Nada se recalcula desde el catálogo.
  */
@@ -36,7 +36,6 @@ export function toOrderReceipt(source: OrderSource, now: Date): OrderReceiptDto 
     promotions: detail.promotions,
     notes: detail.notes,
     subtotal: detail.subtotal,
-    extrasTotal: detail.extrasTotal,
     discountTotal: detail.discountTotal,
     deliveryFee: detail.deliveryFee,
     total: detail.total,

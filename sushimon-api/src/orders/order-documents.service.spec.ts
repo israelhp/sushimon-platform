@@ -5,8 +5,6 @@ import type { BranchOffersService } from '../branch-products/branch-offers.servi
 import type { BranchAvailabilityPort } from '../branch-schedule/branch-availability.port.js';
 import type { Clock } from '../branch-schedule/clock.js';
 import { DbGate } from '../common/concurrency/db-gate.js';
-import type { ModifierSelectionService } from '../modifiers/modifier-selection.service.js';
-import type { OfferGroup } from '../modifiers/modifiers.types.js';
 import type { ProductsQueryService } from '../products/products-query.service.js';
 import { source } from '../../test/support/order-source-fixtures.js';
 import { issueGuestToken } from './order-access-token.js';
@@ -73,13 +71,6 @@ function setup(over: Partial<World> = {}, gate = new DbGate(4, 8, 1_500, ordersB
       );
     },
   } as unknown as BranchOffersService;
-  const modifiers = {
-    findOffers: (ids: string[]) => {
-      stmts.n += 1;
-      log.push('findOffers');
-      return Promise.resolve(new Map<string, OfferGroup[]>(ids.map((p) => [p, []])));
-    },
-  } as unknown as ModifierSelectionService;
   const products = {
     findPresentationByIds: (ids: string[]) => {
       stmts.n += 2;
@@ -105,15 +96,7 @@ function setup(over: Partial<World> = {}, gate = new DbGate(4, 8, 1_500, ordersB
     },
   } as unknown as BranchAvailabilityPort;
   const clock: Clock = { now: () => NOW };
-  const service = new OrderDocumentsService(
-    repo,
-    offers,
-    modifiers,
-    products,
-    availability,
-    clock,
-    gate,
-  );
+  const service = new OrderDocumentsService(repo, offers, products, availability, clock, gate);
   return { service, world, stmts, log, gate };
 }
 
@@ -215,25 +198,23 @@ describe('OrderDocumentsService.previewReorder (spec 024 §8)', () => {
         ...(base.lines[0] as OrderSource['lines'][number]),
         lineNo: i + 1,
         productId: id(1000 + i),
-        modifiers: [],
       })),
     };
   };
 
-  it('#43 pedido de 30 líneas y 30 productos: 7 sentencias (<= 8), sin consultas por línea ni por producto', async () => {
+  it('#43 pedido de 30 líneas y 30 productos: 6 sentencias (<= 8), sin consultas por línea ni por producto', async () => {
     const { service, stmts, log } = setup({ src: thirtyLines() });
     const p = await service.previewReorder(principal(), ORDER_ID, undefined, undefined);
     expect(p.lines).toHaveLength(30);
-    expect(stmts.n).toBe(7);
+    expect(stmts.n).toBe(6);
     expect(log.filter((l) => l === 'inspect')).toHaveLength(1);
-    expect(log.filter((l) => l === 'findOffers')).toHaveLength(1);
     expect(log.filter((l) => l === 'presentation')).toHaveLength(1);
   });
 
-  it('#43 con sucursal distinta: 8 sentencias (+ nombre de la sucursal)', async () => {
+  it('#43 con sucursal distinta: 7 sentencias (+ nombre de la sucursal)', async () => {
     const { service, stmts } = setup({ src: thirtyLines() });
     await service.previewReorder(principal(), ORDER_ID, undefined, { branchId: OTHER_BRANCH });
-    expect(stmts.n).toBe(8);
+    expect(stmts.n).toBe(7);
   });
 
   it('#27 dueño e invitado con token => 200; sin cuerpo y con `{}` usan la sucursal del pedido', async () => {
@@ -302,7 +283,6 @@ describe('OrderDocumentsService.previewReorder (spec 024 §8)', () => {
     expect(p.summary.canAddAny).toBe(false);
     expect(log).not.toContain('presentation');
     expect(log).not.toContain('inspect');
-    expect(log).not.toContain('findOffers');
   });
 
   it('sucursal DISTINTA inactiva => el mismo 404 BRANCH_NOT_FOUND que una inexistente (sin nombre ni INACTIVE) y sin leer el catálogo', async () => {
@@ -321,31 +301,30 @@ describe('OrderDocumentsService.previewReorder (spec 024 §8)', () => {
     expect(e).toMatchObject({ status: 404, code: 'BRANCH_NOT_FOUND' });
     expect(JSON.stringify(e)).not.toMatch(/Mixco|INACTIVE/);
     expect(log).not.toContain('inspect');
-    expect(log).not.toContain('findOffers');
   });
 
-  it('presupuesto real: típico 7, sucursal distinta 8, peor caso (token que falla + dueño + sucursal distinta) 9', async () => {
+  it('presupuesto real: típico 6, sucursal distinta 7, peor caso (token que falla + dueño + sucursal distinta) 8', async () => {
     const issued = issueGuestToken(NOW);
     const typical = setup({ src: thirtyLines() });
     await typical.service.previewReorder(principal(), ORDER_ID, undefined, undefined);
-    expect(typical.stmts.n).toBe(7);
+    expect(typical.stmts.n).toBe(6);
     const other = setup({ src: thirtyLines() });
     await other.service.previewReorder(principal(), ORDER_ID, undefined, {
       branchId: OTHER_BRANCH,
     });
-    expect(other.stmts.n).toBe(8);
+    expect(other.stmts.n).toBe(7);
     const worst = setup({ src: thirtyLines(), guestHash: 'otro' });
     await worst.service.previewReorder(principal(), ORDER_ID, issued.token, {
       branchId: OTHER_BRANCH,
     });
-    expect(worst.stmts.n).toBe(9);
+    expect(worst.stmts.n).toBe(8);
   });
 
   it('#39 cerrada por horario: solo avisa (acceptingOrders=false) y las líneas se evalúan con normalidad', async () => {
     const next = new Date('2026-11-20T13:00:00.000Z');
     const base = source();
     const { service } = setup({
-      src: { ...base, lines: base.lines.map((l) => ({ ...l, modifiers: [] })) },
+      src: base,
       availability: { accepted: false, reason: 'OUTSIDE_BUSINESS_HOURS', nextOpensAt: next },
     });
     const p = await service.previewReorder(principal(), ORDER_ID, undefined, undefined);

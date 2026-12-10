@@ -200,7 +200,7 @@ export class AdminOrdersRepository {
 
   /**
    * Detalle con el alcance EN LA CONSULTA (inexistente y fuera de alcance dan la misma única sentencia y `null`).
-   * Sentencias (SECUENCIALES, 1 conexión a la vez): pedido+sucursal+unidades (1), líneas con modificadores (2),
+   * Sentencias (SECUENCIALES, 1 conexión a la vez): pedido+sucursal+unidades (1), líneas (2),
    * promociones (3), dirección (4), historial con nombre del actor por `LEFT JOIN` (5). Presupuesto: ≤ 5 (spec ≤ 7); no
    * cuenta la lectura de grants del personal (fuera del gate).
    */
@@ -214,14 +214,12 @@ export class AdminOrdersRepository {
         customer_phone: string;
         notes: string | null;
         subtotal: string;
-        extras_total: string;
         discount_total: string;
         delivery_fee: string;
       })[]
     >(Prisma.sql`
       SELECT ${SUMMARY_COLUMNS}, o.customer_phone, o.notes, o.subtotal::text AS subtotal,
-             o.extras_total::text AS extras_total, o.discount_total::text AS discount_total,
-             o.delivery_fee::text AS delivery_fee
+             o.discount_total::text AS discount_total, o.delivery_fee::text AS delivery_fee
         FROM app.orders o JOIN app.branches b ON b.id = o.branch_id
         LEFT JOIN app.payments p ON p.order_id = o.id
        WHERE o.id = ${orderId}::uuid AND ${scopeSql(branchIds)}`);
@@ -235,19 +233,15 @@ export class AdminOrdersRepository {
         product_name: string;
         quantity: number;
         unit_price: string;
-        extras_per_unit: string;
         line_discount: string;
         notes: string | null;
-        modifiers: { name: string; price: string }[];
       }[]
     >`
         SELECT i.line_no, i.product_name, i.quantity, i.unit_price::text AS unit_price,
-               i.extras_per_unit::text AS extras_per_unit, i.line_discount::text AS line_discount, i.notes,
-               COALESCE(json_agg(json_build_object('name', m.modifier_name, 'price', m.unit_extra_price::text)
-                                 ORDER BY m.modifier_name) FILTER (WHERE m.id IS NOT NULL), '[]'::json) AS modifiers
-          FROM app.order_items i LEFT JOIN app.order_item_modifiers m ON m.order_item_id = i.id
+               i.line_discount::text AS line_discount, i.notes
+          FROM app.order_items i
          WHERE i.order_id = ${orderId}::uuid
-         GROUP BY i.id ORDER BY i.line_no`;
+         ORDER BY i.line_no`;
     const promotions = await this.prisma.$queryRaw<{ promotion_name: string; amount: string }[]>`
         SELECT promotion_name, amount::text AS amount FROM app.order_promotions
          WHERE order_id = ${orderId}::uuid ORDER BY promotion_name`;
@@ -289,7 +283,6 @@ export class AdminOrdersRepository {
       notes: h.notes,
       status: row.status,
       subtotal: dec(h.subtotal),
-      extrasTotal: dec(h.extras_total),
       discountTotal: dec(h.discount_total),
       deliveryFee: dec(h.delivery_fee),
       total: dec(row.total),
@@ -309,10 +302,8 @@ export class AdminOrdersRepository {
         productName: i.product_name,
         quantity: i.quantity,
         unitPrice: dec(i.unit_price),
-        extrasPerUnit: dec(i.extras_per_unit),
         lineDiscount: dec(i.line_discount),
         notes: i.notes,
-        modifiers: i.modifiers.map((m) => ({ modifierName: m.name, unitExtraPrice: dec(m.price) })),
       })),
       promotions: promotions.map((p) => ({
         promotionName: p.promotion_name,

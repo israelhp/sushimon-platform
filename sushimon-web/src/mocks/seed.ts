@@ -16,7 +16,6 @@ import {
 import { DELIVERY_SETTINGS_SEEDS, DELIVERY_ZONE_SEEDS, seedDeliveryFee } from './fixtures/delivery';
 import { HIDDEN_DEMO_SEEDS, PRODUCT_SEEDS } from './fixtures/products';
 import { MEDIA_ASSET_SEEDS, seedAssetUrl } from './fixtures/media';
-import { MODIFIER_GROUP_SEEDS, PRODUCT_MODIFIER_GROUP_SEEDS } from './fixtures/modifiers';
 import { BANNER_ASSET_SEEDS, BANNER_ASSET_SEED_AT, BANNER_SEEDS } from './fixtures/banners';
 import { PROMOTION_SEEDS } from './fixtures/promotions';
 import { ROLE_SEEDS } from './fixtures/rbac';
@@ -165,39 +164,6 @@ function buildBranchProducts(
     }
   }
   return rows;
-}
-
-/** F12: grupos, opciones y asociaciones sembradas (escenario `empty`: sin ninguno). */
-function buildModifiers(
-  scenario: MockScenario,
-): Pick<MockStore, 'modifierGroups' | 'modifiers' | 'productModifierGroups'> {
-  if (scenario === 'empty') return { modifierGroups: [], modifiers: [], productModifierGroups: {} };
-  return {
-    modifierGroups: MODIFIER_GROUP_SEEDS.map((g) => ({
-      id: g.id,
-      name: g.name,
-      minSelect: g.minSelect,
-      maxSelect: g.maxSelect,
-      active: g.active,
-      createdAt: PRODUCT_SEED_AT,
-      updatedAt: PRODUCT_SEED_AT,
-    })),
-    modifiers: MODIFIER_GROUP_SEEDS.flatMap((g) =>
-      g.options.map((o, sortOrder) => ({
-        id: o.id,
-        groupId: g.id,
-        name: o.name,
-        extraPrice: o.extraPrice,
-        active: o.active,
-        sortOrder,
-        createdAt: PRODUCT_SEED_AT,
-        updatedAt: PRODUCT_SEED_AT,
-      })),
-    ),
-    productModifierGroups: Object.fromEntries(
-      Object.entries(PRODUCT_MODIFIER_GROUP_SEEDS).map(([id, groups]) => [id, [...groups]]),
-    ),
-  };
 }
 
 export function buildSeedOrder(seed: OrderSeed, base: Date, scenario: MockScenario): DraftOrder {
@@ -399,7 +365,6 @@ export function createSeedStore(scenario: MockScenario = 'default'): MockStore {
     products,
     branchProducts: buildBranchProducts(scenario, products),
     ...applySeedMedia(scenario, products),
-    ...buildModifiers(scenario),
     promotions,
     banners,
     orders,
@@ -433,8 +398,6 @@ export function createSeedStore(scenario: MockScenario = 'default'): MockStore {
       product: 1,
       media: 1,
       mediaAsset: 4,
-      modifierGroup: 1,
-      modifier: 1,
       category: 1,
       menuCategory: 1,
       promotion: 1,

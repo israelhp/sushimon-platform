@@ -30,8 +30,7 @@ async function place(
   lines: {
     productId: string;
     quantity: number;
-    selections: { groupId: string; optionId: string; quantity: number }[];
-  }[] = [{ productId: 'dumplings', quantity: 2, selections: [] }],
+  }[] = [{ productId: 'dumplings', quantity: 2 }],
   key = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',
 ): Promise<OrderCreated> {
   const cart = { branchId: 'sucursal-1', lines };
@@ -241,7 +240,6 @@ describe('F23 mock · getOrderReceipt', () => {
         'promotions',
         'notes',
         'subtotal',
-        'extrasTotal',
         'discountTotal',
         'deliveryFee',
         'total',
@@ -387,13 +385,12 @@ describe('F23 mock · previewOrderReorder', () => {
       candidate: null,
     });
     expect(p.lines[0]!.candidate).toMatchObject({
-      line: { productId: 'la-suegra-roll', quantity: 1, selections: [] },
+      line: { productId: 'la-suegra-roll', quantity: 1 },
       note: 'Salsa aparte',
     });
     expect(p.summary).toMatchObject({
       lines: 4,
       available: 3,
-      needsConfiguration: 0,
       unavailable: 1,
       priceChanged: 1,
       canAddAny: true,
@@ -503,33 +500,12 @@ describe('F23 mock · previewOrderReorder', () => {
     expect(p.summary.canAddAny).toBe(false);
   });
 
-  it('extras de un pedido real: se retienen; opción inactiva => OPTION_INACTIVE + NEEDS_CONFIGURATION (nunca se sustituye)', async () => {
+  it('un pedido real se puede repetir: la línea sigue AVAILABLE y su candidata trae solo producto y cantidad', async () => {
     const h = createHarness();
     h.asCustomer();
-    const created = await place(h, [
-      {
-        productId: 'california-roll',
-        quantity: 1,
-        selections: [{ groupId: 'mgroup-extras', optionId: 'mopt-queso-crema', quantity: 1 }],
-      },
-    ]);
+    const created = await place(h, [{ productId: 'california-roll', quantity: 1 }]);
     const ok = await previewOrderReorder(h.client, created.order.id);
     expect(ok.lines[0]).toMatchObject({ status: 'AVAILABLE' });
-    expect(ok.lines[0]!.candidate?.line.selections).toEqual([
-      { groupId: 'mgroup-extras', optionId: 'mopt-queso-crema', quantity: 1 },
-    ]);
-
-    h.store.modifiers.find((m) => m.id === 'mopt-queso-crema')!.active = false;
-    const inactive = await previewOrderReorder(h.client, created.order.id);
-    expect(inactive.lines[0]).toMatchObject({
-      status: 'NEEDS_CONFIGURATION',
-      issues: [expect.objectContaining({ code: 'OPTION_INACTIVE', optionName: 'Queso crema' })],
-    });
-    expect(inactive.lines[0]!.candidate?.line.selections).toEqual([]);
-    expect(inactive.summary).toMatchObject({
-      available: 0,
-      needsConfiguration: 1,
-      canAddAny: false,
-    });
+    expect(ok.lines[0]!.candidate?.line).toEqual({ productId: 'california-roll', quantity: 1 });
   });
 });

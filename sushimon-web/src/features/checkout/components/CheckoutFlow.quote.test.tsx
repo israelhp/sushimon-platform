@@ -239,7 +239,7 @@ describe('checkout · cotización del servidor (F19)', () => {
       municipalityId: 'mun-guatemala-guatemala',
       zone: 'Zona 10',
     });
-    expect(body.cart.lines).toEqual([{ productId: 'dumplings', quantity: 2, selections: [] }]);
+    expect(body.cart.lines).toEqual([{ productId: 'dumplings', quantity: 2 }]);
     expect(body.clientView?.lines).toEqual([{ index: 0, unitPrice: '53.00' }]);
     expect(JSON.stringify(body)).not.toMatch(/"(price|fee|total|discount)"/);
   });
@@ -301,7 +301,6 @@ describe('checkout · cotización del servidor (F19)', () => {
         ...patchLine(q, {
           status: 'UNAVAILABLE',
           unitPrice: null,
-          extrasPerUnit: null,
           lineSubtotal: null,
           discount: null,
           lineTotal: null,

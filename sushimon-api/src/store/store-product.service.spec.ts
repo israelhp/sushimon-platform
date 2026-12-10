@@ -41,7 +41,6 @@ describe('StoreProductService', () => {
       category: { slug: 'veganos' },
       categoryAncestors: [{ slug: 'rolls' }, { slug: 'frios' }],
       media: [{ url: 'https://cdn.x.io/1.jpg', altText: 'Uno' }],
-      modifierGroups: [],
     });
     for (const k of ['offer', 'promotions', 'generatedAt', 'nextChangeAt'])
       expect(r).not.toHaveProperty(k);
@@ -82,14 +81,14 @@ describe('StoreProductService', () => {
     }
   });
 
-  it('consultas constantes con branchId: 4 de la ficha + sucursal + oferta + candidatas = 7', async () => {
+  it('consultas constantes con branchId: 3 de la ficha + sucursal + oferta + candidatas = 6', async () => {
     const { h } = world();
     h.promotionsRepo.seed({});
     h.resetCounts();
     await h.detail.getDetail('roll-california', A);
-    expect(h.queryCount()).toBe(7);
+    expect(h.queryCount()).toBe(6);
     h.resetCounts();
     await h.detail.getDetail('roll-california');
-    expect(h.queryCount()).toBe(4);
+    expect(h.queryCount()).toBe(3);
   });
 });

@@ -93,7 +93,7 @@ describe('rendimiento del carrito: selectores y contexto de acciones estable (P1
       view
         .api()
         .cart.applyRevalidation([
-          { lineId: line.lineId, unitCents: 5300, name: 'Dumplings', imageUrl: null, options: [] },
+          { lineId: line.lineId, unitCents: 5300, name: 'Dumplings', imageUrl: null },
         ]),
     );
     expect(view.api().cart.lines[0]?.display.unitCents).toBe(5300);

@@ -25,7 +25,7 @@ describe('publicDeliveryStatus', () => {
 describe('seguimiento del cliente con una entrega propia (flujo completo, mock)', () => {
   const cart = {
     branchId: 'sucursal-1',
-    lines: [{ productId: 'dumplings', quantity: 2, selections: [] }],
+    lines: [{ productId: 'dumplings', quantity: 2 }],
   };
 
   async function placeDelivery(h: TestHarness) {

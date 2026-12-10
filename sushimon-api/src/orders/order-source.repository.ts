@@ -3,12 +3,6 @@ import { PrismaService } from '../database/prisma.service.js';
 import { Prisma } from '../generated/prisma/client.js';
 import type { DecimalLike, OrderPaymentRecord, OrderRecord } from './orders.types.js';
 
-export interface OrderSourceModifier {
-  modifierId: string | null;
-  modifierName: string;
-  unitExtraPrice: string;
-}
-
 export interface OrderSourceLine {
   lineNo: number;
   /** `null` si el producto ya no está enlazado (el snapshot conserva el nombre). */
@@ -16,14 +10,12 @@ export interface OrderSourceLine {
   productName: string;
   quantity: number;
   unitPrice: string;
-  extrasPerUnit: string;
   lineDiscount: string;
   notes: string | null;
-  modifiers: OrderSourceModifier[];
 }
 
 /**
- * Pedido completo LEÍDO en UNA sentencia (cabecera + sucursal + dirección + líneas con extras + promociones) para el recibo y la
+ * Pedido completo LEÍDO en UNA sentencia (cabecera + sucursal + dirección + líneas + promociones) para el recibo y la
  * vista previa de «Volver a pedir» (F23, spec 024 §4.2 y §8.4). Solo snapshots: sin correo ni coordenadas, sin historial.
  */
 export interface OrderSource {
@@ -40,7 +32,6 @@ export interface OrderSource {
   customerPhone: string;
   notes: string | null;
   subtotal: string;
-  extrasTotal: string;
   discountTotal: string;
   deliveryFee: string;
   total: string;
@@ -79,7 +70,6 @@ interface SourceDbRow {
   customer_phone: string;
   notes: string | null;
   subtotal: string;
-  extras_total: string;
   discount_total: string;
   delivery_fee: string;
   total: string;
@@ -116,7 +106,6 @@ const toSource = (r: SourceDbRow): OrderSource => ({
   customerPhone: r.customer_phone,
   notes: r.notes,
   subtotal: r.subtotal,
-  extrasTotal: r.extras_total,
   discountTotal: r.discount_total,
   deliveryFee: r.delivery_fee,
   total: r.total,
@@ -166,7 +155,6 @@ export function sourceToOrderRecord(source: OrderSource): OrderRecord {
     notes: source.notes,
     status: source.status,
     subtotal: dec(source.subtotal),
-    extrasTotal: dec(source.extrasTotal),
     discountTotal: dec(source.discountTotal),
     deliveryFee: dec(source.deliveryFee),
     total: dec(source.total),
@@ -180,13 +168,8 @@ export function sourceToOrderRecord(source: OrderSource): OrderRecord {
       productName: l.productName,
       quantity: l.quantity,
       unitPrice: dec(l.unitPrice),
-      extrasPerUnit: dec(l.extrasPerUnit),
       lineDiscount: dec(l.lineDiscount),
       notes: l.notes,
-      modifiers: l.modifiers.map((m) => ({
-        modifierName: m.modifierName,
-        unitExtraPrice: dec(m.unitExtraPrice),
-      })),
     })),
     promotions: source.promotions.map((p) => ({
       promotionName: p.promotionName,
@@ -199,7 +182,7 @@ const SOURCE_COLUMNS = Prisma.sql`
   o.id, o.order_number, o.status, o.fulfillment_type, o.delivery_provider, o.branch_id,
   b.name AS branch_name, b.address AS branch_address, b.phone AS branch_phone,
   o.customer_name, o.customer_phone, o.notes,
-  o.subtotal::text AS subtotal, o.extras_total::text AS extras_total, o.discount_total::text AS discount_total,
+  o.subtotal::text AS subtotal, o.discount_total::text AS discount_total,
   o.delivery_fee::text AS delivery_fee, o.total::text AS total,
   o.payment_method_preference, o.placed_at, o.updated_at,
   p.status AS payment_status, p.amount::text AS payment_amount, p.tendered_amount::text AS payment_tendered,
@@ -209,12 +192,8 @@ const SOURCE_COLUMNS = Prisma.sql`
     'addressLine', a.address_line, 'referenceNote', a.reference_note) END AS address,
   COALESCE((SELECT json_agg(json_build_object(
       'lineNo', i.line_no, 'productId', i.product_id, 'productName', i.product_name, 'quantity', i.quantity,
-      'unitPrice', i.unit_price::text, 'extrasPerUnit', i.extras_per_unit::text,
-      'lineDiscount', i.line_discount::text, 'notes', i.notes,
-      'modifiers', COALESCE((SELECT json_agg(json_build_object(
-          'modifierId', m.modifier_id, 'modifierName', m.modifier_name,
-          'unitExtraPrice', m.unit_extra_price::text) ORDER BY m.modifier_name, m.id)
-        FROM app.order_item_modifiers m WHERE m.order_item_id = i.id), '[]'::json)
+      'unitPrice', i.unit_price::text,
+      'lineDiscount', i.line_discount::text, 'notes', i.notes
     ) ORDER BY i.line_no) FROM app.order_items i WHERE i.order_id = o.id), '[]'::json) AS lines,
   COALESCE((SELECT json_agg(json_build_object('promotionName', p.promotion_name, 'amount', p.amount::text)
       ORDER BY p.promotion_name, p.promotion_id)

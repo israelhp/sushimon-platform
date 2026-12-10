@@ -22,7 +22,6 @@ import { LocationsModule } from './locations/locations.module.js';
 import { CategoriesModule } from './categories/categories.module.js';
 import { MediaModule } from './media/media.module.js';
 import { ProductsModule } from './products/products.module.js';
-import { ModifiersModule } from './modifiers/modifiers.module.js';
 import { BranchProductsModule } from './branch-products/branch-products.module.js';
 import { PromotionsModule } from './promotions/promotions.module.js';
 import { BannersModule } from './banners/banners.module.js';
@@ -85,7 +84,6 @@ import { HealthTokenGuard } from './health/health-token.guard.js';
     CategoriesModule,
     MediaModule,
     ProductsModule,
-    ModifiersModule,
     BranchProductsModule,
     PromotionsModule,
     BannersModule,

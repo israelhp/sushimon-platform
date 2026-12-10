@@ -3,7 +3,7 @@ import { expect, test, type Page } from './support/test';
 import { CART_KEY, DUMPLINGS, cartV2, deliveryMode } from './support/cart';
 
 /**
- * F18 — Carrito local (MOCK_ONLY: datos simulados, sin API real ni red externa). Cubre agregar con extras, unificar/separar
+ * F18 — Carrito local (MOCK_ONLY: datos simulados, sin API real ni red externa). Cubre agregar, unificar/separar
  * configuraciones, persistencia, sincronización entre pantallas y pestañas, política de sucursal, estados por línea, idiomas,
  * temas, accesibilidad y que el invitado y la sesión de demostración vean el MISMO carrito sin duplicarlo.
  *   CI=1 NEXT_PUBLIC_AUTH_SOURCE=mock NEXT_PUBLIC_DATA_SOURCE=mock E2E_PORT=3210 pnpm --filter sushimon-web exec playwright test --project=e2e cart
@@ -56,34 +56,24 @@ async function openSushiPizza(page: Page) {
     .first()
     .click({ timeout: 90_000 });
   const dialog = page.getByRole('dialog', { name: 'Sushi Pizza' });
-  await expect(dialog.getByRole('group', { name: /Salsa/ })).toBeVisible();
+  await expect(dialog.getByRole('button', { name: /^Agregar\s*Q/ })).toBeVisible();
   return dialog;
 }
 
-async function addPizza(page: Page, sauce: RegExp, extras: RegExp[] = []) {
+async function addPizza(page: Page, note = '') {
   const dialog = page.getByRole('dialog', { name: 'Sushi Pizza' });
-  await dialog.getByRole('group', { name: /Salsa/ }).getByRole('radio', { name: sauce }).check();
-  for (const extra of extras) {
-    await dialog
-      .getByRole('group', { name: /Extras/ })
-      .getByRole('checkbox', { name: extra })
-      .check();
-  }
+  if (note) await dialog.getByLabel('Observaciones').fill(note);
   await dialog.getByRole('button', { name: /^Agregar\s*Q/ }).click();
   await expect(dialog).toBeHidden();
 }
 
 test.describe('carrito · agregar, unificar y persistir', () => {
-  test('con extras: «Agregar» espera la salsa obligatoria, guarda las selecciones y el contador son unidades', async ({
-    page,
-  }) => {
+  test('«Agregar» guarda la línea y el contador son unidades', async ({ page }) => {
     await seed(page, null);
     const dialog = await openSushiPizza(page);
-    const add = dialog.getByRole('button', { name: /^Agregar\s*Q/ });
-    await expect(add).toHaveAttribute('aria-disabled', 'true');
     await expectNoSeriousA11y(page, '[role="dialog"]');
     await dialog.getByRole('button', { name: 'Aumentar cantidad' }).click();
-    await addPizza(page, /Ponzu/, [/Queso crema/]);
+    await addPizza(page);
     await expect(
       page
         .getByRole('navigation', { name: 'Principal' })
@@ -93,37 +83,32 @@ test.describe('carrito · agregar, unificar y persistir', () => {
     expect(cart).toMatchObject({ v: 2, branchId: 'sucursal-1' });
     expect(cart.lines).toHaveLength(1);
     expect(cart.lines[0]).toMatchObject({ productId: 'sushi-pizza', quantity: 2 });
-    expect(cart.lines[0].selections).toEqual([
-      { groupId: 'mgroup-extras', optionId: 'mopt-queso-crema', quantity: 1 },
-      { groupId: 'mgroup-salsa', optionId: 'mopt-ponzu', quantity: 1 },
-    ]);
     const drawer = await openDrawer(page);
-    await expect(drawer.getByText('+ Queso crema (Q5)')).toBeVisible();
-    // (72 + 0 + 5) × 2
-    await expect(drawer.getByText('Q77 × 2 = Q154')).toBeVisible();
+    // 72 × 2
+    await expect(drawer.getByText('Q72 × 2 = Q144')).toBeVisible();
     await expect(
       drawer.getByText(/promociones y el total final se validan en el checkout/i),
     ).toBeVisible();
   });
 
-  test('misma configuración se unifica; otra opción o nota son líneas separadas; persiste tras recargar', async ({
+  test('el mismo producto se unifica; otra nota es una línea separada; persiste tras recargar', async ({
     page,
   }) => {
     await seed(page, null);
     await openSushiPizza(page);
-    await addPizza(page, /Ponzu/);
+    await addPizza(page);
     await page
       .getByRole('button', { name: /Sushi Pizza/ })
       .filter({ visible: true })
       .first()
       .click();
-    await addPizza(page, /Ponzu/);
+    await addPizza(page);
     await page
       .getByRole('button', { name: /Sushi Pizza/ })
       .filter({ visible: true })
       .first()
       .click();
-    await addPizza(page, /Mayo spicy/);
+    await addPizza(page, 'sin picante');
     await expect
       .poll(async () =>
         (await savedCart(page))?.lines.map((l: { quantity: number }) => l.quantity).sort(),
@@ -201,16 +186,7 @@ test.describe('carrito · teclado y edición (U1, U4)', () => {
           productId: 'sushi-pizza',
           name: 'Sushi Pizza',
           unitCents: 7200,
-          selections: [{ groupId: 'mgroup-salsa', optionId: 'mopt-ponzu' }],
-          options: [
-            {
-              groupId: 'mgroup-salsa',
-              optionId: 'mopt-ponzu',
-              groupName: 'Salsa',
-              optionName: 'Ponzu',
-              extraCents: 0,
-            },
-          ],
+          note: 'sin picante',
         },
       ]),
     );
@@ -218,9 +194,9 @@ test.describe('carrito · teclado y edición (U1, U4)', () => {
     const drawer = await openDrawer(page);
     await drawer.getByRole('button', { name: 'Editar Sushi Pizza' }).click();
     const sheet = page.getByRole('dialog', { name: 'Sushi Pizza' });
-    await expect(sheet.getByRole('radio', { name: /Ponzu/ })).toBeChecked();
+    await expect(sheet.getByLabel('Observaciones')).toHaveValue('sin picante');
     await expect(drawer).toBeVisible();
-    await sheet.getByRole('radio', { name: /Mayo spicy/ }).check();
+    await sheet.getByLabel('Observaciones').fill('sin wasabi');
     await sheet.getByRole('button', { name: /Guardar cambios/ }).click();
     await expect(sheet).toBeHidden();
     await expect(page.getByText('Cambios guardados')).toBeVisible();
@@ -230,7 +206,7 @@ test.describe('carrito · teclado y edición (U1, U4)', () => {
       'dumplings',
       'sushi-pizza',
     ]);
-    expect(cart.lines[1].selections[0].optionId).toBe('mopt-mayo-spicy');
+    expect(cart.lines[1].note).toBe('sin wasabi');
     await expect(drawer.locator(`[data-line-id="${cart.lines[1].lineId}"]`)).toBeFocused();
   });
 });

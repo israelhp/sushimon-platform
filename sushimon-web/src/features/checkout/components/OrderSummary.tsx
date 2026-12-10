@@ -5,7 +5,7 @@ import { useLocale, useTranslations } from 'next-intl';
 import { useId } from 'react';
 import { SimulationBadge } from '@/components/ui/SimulationBadge';
 import { cn } from '@/lib/cn';
-import { configKey, moneyToCents } from '@/lib/checkout-quote';
+import { moneyToCents } from '@/lib/checkout-quote';
 import { formatMoney } from '@/lib/format';
 import type { CheckoutData } from '../use-checkout-data';
 import { QuoteBreakdown } from './QuoteBreakdown';
@@ -72,8 +72,6 @@ export function OrderSummary({
           ? quote.lines.map((line, index) => {
               const cents = moneyToCents(line.lineTotal);
               const sent = data.quoteInputs?.cart.lines[index];
-              const key = sent ? configKey(sent.productId, sent.selections) : '';
-              const row = rows.find((r) => configKey(r.line.productId, r.line.selections) === key);
               return (
                 <li
                   key={`${line.productId}-${index}`}
@@ -82,14 +80,6 @@ export function OrderSummary({
                 >
                   <span className="min-w-0">
                     <strong>{line.quantity}×</strong> {quoteLineName(names, sent, line.productId)}
-                    {row?.line.display.options.map((o) => (
-                      <small
-                        key={`${o.groupId}:${o.optionId}`}
-                        className="block text-[12px] text-muted"
-                      >
-                        + {o.optionName}
-                      </small>
-                    ))}
                     {blocked.has(index) ? (
                       <small className="block text-[12px] font-bold text-danger">
                         {t('checkout.quote.lineUnavailable')}
@@ -109,14 +99,6 @@ export function OrderSummary({
               >
                 <span className="min-w-0">
                   <strong>{line.quantity}×</strong> {name}
-                  {line.display.options.map((o) => (
-                    <small
-                      key={`${o.groupId}:${o.optionId}`}
-                      className="block text-[12px] text-muted"
-                    >
-                      + {o.optionName}
-                    </small>
-                  ))}
                   {line.note ? (
                     <small className="block truncate text-[12px] text-muted" title={line.note}>
                       {line.note}

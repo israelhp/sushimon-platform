@@ -260,10 +260,7 @@ describe('AdminOrdersQueryService (S)', () => {
       registration: { allowed: false, blockedReason: 'NO_PERMISSION' },
     });
     expect(d.address).toMatchObject({ municipalityName: 'Guatemala' });
-    expect(d.lines[0]).toMatchObject({
-      productName: 'Roll Mon',
-      modifiers: [{ name: 'Extra aguacate', extraPrice: '5.00' }],
-    });
+    expect(d.lines[0]).toMatchObject({ productName: 'Roll Mon' });
     expect(d.history.map((h) => [h.seq, h.status, h.previousStatus, h.actorName])).toEqual([
       [1, 'pending', null, null],
       [2, 'accepted', 'pending', 'Ana Admin'],

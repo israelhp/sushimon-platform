@@ -15,7 +15,6 @@ import * as checkout from './checkout';
 import * as delivery from './delivery';
 import * as favorites from './favorites';
 import * as media from './media';
-import * as modifiers from './modifiers';
 import * as history from './order-history';
 import * as orders from './orders';
 import * as placement from './order-placement';
@@ -194,16 +193,6 @@ export const mockRoutes: MockRoutes<MockStore, MockContext> = {
   'GET /v1/admin/banners/:id': banners.getAdminBanner,
   'PATCH /v1/admin/banners/:id': banners.updateAdminBanner,
   'DELETE /v1/admin/banners/:id': banners.deleteAdminBanner,
-  // F12: grupos y opciones de modificadores y su asociación a productos (contrato)
-  'GET /v1/admin/modifier-groups': modifiers.listAdminModifierGroups,
-  'POST /v1/admin/modifier-groups': modifiers.createAdminModifierGroup,
-  'GET /v1/admin/modifier-groups/:id': modifiers.getAdminModifierGroup,
-  'PATCH /v1/admin/modifier-groups/:id': modifiers.updateAdminModifierGroup,
-  'POST /v1/admin/modifier-groups/:id/modifiers': modifiers.createAdminModifier,
-  'PUT /v1/admin/modifier-groups/:id/modifiers/reorder': modifiers.reorderAdminModifiers,
-  'PATCH /v1/admin/modifiers/:id': modifiers.updateAdminModifier,
-  'GET /v1/admin/products/:id/modifiers': modifiers.getAdminProductModifiers,
-  'PUT /v1/admin/products/:id/modifier-groups': modifiers.replaceAdminProductModifierGroups,
   // F03: empleados, roles y permisos (contrato)
   'GET /v1/admin/me/context': staff.getAdminContext,
   'GET /v1/admin/staff': staff.listAdminStaff,

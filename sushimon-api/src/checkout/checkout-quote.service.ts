@@ -25,8 +25,6 @@ import {
 } from '../delivery-coverage/delivery-coverage.service.js';
 import { normalizeZoneLabel } from '../delivery-coverage/zone-policy.js';
 import { LocationsService } from '../locations/locations.service.js';
-import { ModifierSelectionService } from '../modifiers/modifier-selection.service.js';
-import type { ModifierSelectionBatchResult } from '../modifiers/modifiers.types.js';
 import { PromotionCandidatesService } from '../promotions/promotion-candidates.service.js';
 import {
   normalizeCouponCode,
@@ -112,7 +110,6 @@ interface BranchClock {
 interface Loaded {
   branch: BranchClock;
   offers: Map<string, BranchOfferInspection>;
-  extras: ModifierSelectionBatchResult[];
   promotions: EvaluatorPromotion[];
   truncated: boolean;
   place: Place | null;
@@ -131,28 +128,14 @@ const settle = <T>(promise: Promise<T>): Promise<Settled<T>> =>
     (error: unknown) => ({ ok: false as const, error }),
   );
 
-/** `[{groupId, optionId}]` -> `[{groupId, modifierIds[]}]` (adaptador de F12), conservando el orden de aparición. */
-function groupSelections(line: {
-  selections: readonly { groupId: string; optionId: string }[];
-}): { groupId: string; modifierIds: string[] }[] {
-  const byGroup = new Map<string, string[]>();
-  for (const s of line.selections) {
-    const list = byGroup.get(s.groupId);
-    if (list) list.push(s.optionId);
-    else byGroup.set(s.groupId, [s.optionId]);
-  }
-  return [...byGroup].map(([groupId, modifierIds]) => ({ groupId, modifierIds }));
-}
-
 /**
  * Cotizador de checkout (F19, spec 020, ADR-0025). ORQUESTA los servicios de dominio ya existentes sin duplicar sus
- * reglas: precio efectivo y estado (`BranchOffersService.inspect`, F13), extras por lote (`ModifierSelectionService
- * .validateMany`, F12), descuentos (`PromotionCandidatesService` + `PromotionEvaluator`, F15), horario
+ * reglas: precio efectivo y estado (`BranchOffersService.inspect`, F13), descuentos (`PromotionCandidatesService` + `PromotionEvaluator`, F15), horario
  * (`BranchAvailabilityPort`, F08), cobertura y tarifa OWN (`DeliveryCoveragePort`, F09) y dirección guardada
  * (`CustomerAddressesService.get`, F05, anti-IDOR). SIN efectos: no escribe en la BD, no crea pedidos ni reserva.
  *
  * Lectura en 2 oleadas paralelas dentro de `CHECKOUT_DB_GATE` (presupuesto <= ~10 consultas, sin N+1):
- *  1) horario (1), ofertas (2: productos + categorías visibles), extras por lote (1), candidatas de promoción (1) y el
+ *  1) horario (1), ofertas (2: productos + categorías visibles), candidatas de promoción (1) y el
  *     lugar de entrega (municipio 1 | dirección guardada 2);  2) cobertura (<= 2, solo DELIVERY completo).
  * El cliente NUNCA aporta importes: `clientView` solo produce avisos (`PRICE_CHANGED`, `TOTAL_CHANGED`).
  */
@@ -162,7 +145,6 @@ export class CheckoutQuoteService {
 
   constructor(
     @Inject(BranchOffersService) private readonly offers: BranchOffersService,
-    @Inject(ModifierSelectionService) private readonly modifiers: ModifierSelectionService,
     @Inject(PromotionCandidatesService) private readonly candidates: PromotionCandidatesService,
     @Inject(PromotionEvaluator) private readonly evaluator: PromotionEvaluator,
     @Inject(BRANCH_AVAILABILITY_PORT) private readonly availability: BranchAvailabilityPort,
@@ -221,14 +203,9 @@ export class CheckoutQuoteService {
     const productIds = [...new Set(cart.lines.map((l) => l.productId))];
 
     // Oleada 1: todo lo independiente, en paralelo.
-    const [branch, offers, extras, promos, place] = await Promise.all([
+    const [branch, offers, promos, place] = await Promise.all([
       settle(this.availability.canAcceptOrderNow(cart.branchId)),
       settle(this.offers.inspect(cart.branchId, productIds)),
-      settle(
-        this.modifiers.validateMany(
-          cart.lines.map((l) => ({ productId: l.productId, selections: groupSelections(l) })),
-        ),
-      ),
       settle(this.candidates.load(cart.branchId, at, coupon)),
       settle(this.resolvePlace(principal, fulfillment, zoneLabel)),
     ]);
@@ -240,7 +217,6 @@ export class CheckoutQuoteService {
     if (branch.value.reason === 'INACTIVE') throw branchNotAvailable();
     if (!place.ok) throw place.error;
     if (!offers.ok) throw offers.error;
-    if (!extras.ok) throw extras.error;
     if (!promos.ok) throw promos.error;
 
     // Oleada 2: cobertura, solo a domicilio y con dirección completa.
@@ -256,7 +232,6 @@ export class CheckoutQuoteService {
     return {
       branch: branch.value,
       offers: offers.value,
-      extras: extras.value,
       promotions: promos.value.promotions,
       truncated: promos.value.truncated,
       place: place.value,
@@ -323,30 +298,19 @@ export class CheckoutQuoteService {
 
     const lines: EngineLine[] = cart.lines.map((line, index) => {
       const offer = loaded.offers.get(line.productId);
-      const extras = loaded.extras[index];
       const unitCents = offer?.price ? decimalToCents(offer.price) : null;
       const clientUnitCents = seen.get(index) ?? null;
       const status = classifyLine({
         offer,
-        extras,
         effectiveUnitCents: unitCents,
         clientUnitCents,
       });
-      const ok = extras?.status === 'OK' ? extras : null;
       return {
         index,
         productId: line.productId,
         quantity: line.quantity,
         status,
         unitCents,
-        extrasPerUnitCents: ok ? decimalToCents(ok.extraTotal) : 0,
-        modifiers: ok
-          ? ok.items.map((it) => ({
-              groupId: it.groupId,
-              optionId: it.modifierId,
-              extraPrice: centsToDecimal(decimalToCents(it.extraPrice)),
-            }))
-          : [],
         previousUnitPrice: clientUnitCents === null ? null : centsToDecimal(clientUnitCents),
       };
     });
@@ -429,7 +393,6 @@ export class CheckoutQuoteService {
       fulfillment: { type: fulfillment.type, delivery },
       lines: amounts.lines,
       subtotal: amounts.subtotal,
-      extrasTotal: amounts.extrasTotal,
       discountTotal: amounts.discountTotal,
       deliveryFee: amounts.deliveryFee,
       total: amounts.total,

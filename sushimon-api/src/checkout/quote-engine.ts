@@ -3,17 +3,14 @@ import { PromotionEvaluator } from '../promotions/promotion-evaluator.js';
 import type { OrderMode } from '../promotions/promotions.types.js';
 import { centsToDecimal, decimalToCents } from '../common/money/money.js';
 import { isPurchasable, type LineStatus } from './checkout-policy.js';
-import type {
-  CheckoutModifierLineDto,
-  CheckoutQuoteLineDto,
-} from './dto/checkout-quote-responses.dto.js';
+import type { CheckoutQuoteLineDto } from './dto/checkout-quote-responses.dto.js';
 
 /**
  * Motor de cálculo de la cotización (F19, ADR-0025 D6). TODO en centavos enteros, nunca `number` flotante sobre importes.
- * Fórmulas (spec §2): `lineSubtotal = (unitPrice + extrasPerUnit) × quantity`; `discount` = descuento del evaluador de F15
- * sobre `unitPrice × quantity` (los extras NO se descuentan, F15 D15.6); `lineTotal = lineSubtotal − discount`;
- * `subtotal = Σ lineSubtotal`; `extrasTotal = Σ extrasPerUnit × quantity`; `discountTotal = Σ discount`;
- * `total = subtotal − discountTotal + deliveryFee`. Las líneas no comprables quedan con importes `null` y no suman.
+ * Fórmulas: `lineSubtotal = unitPrice × quantity`; `discount` = descuento del evaluador de F15 sobre
+ * `unitPrice × quantity`; `lineTotal = lineSubtotal − discount`; `subtotal = Σ lineSubtotal`;
+ * `discountTotal = Σ discount`; `total = subtotal − discountTotal + deliveryFee`. Las líneas no comprables quedan con
+ * importes `null` y no suman.
  */
 
 export interface EngineLine {
@@ -23,8 +20,6 @@ export interface EngineLine {
   status: LineStatus;
   /** Precio efectivo de sucursal en centavos (`null` si la línea no existe). */
   unitCents: number | null;
-  extrasPerUnitCents: number;
-  modifiers: CheckoutModifierLineDto[];
   /** Eco de `clientView` solo si el precio cambió. */
   previousUnitPrice: string | null;
 }
@@ -37,7 +32,6 @@ export interface LineDiscount {
 export interface QuoteAmounts {
   lines: CheckoutQuoteLineDto[];
   subtotal: string;
-  extrasTotal: string;
   discountTotal: string;
   deliveryFee: string | null;
   total: string | null;
@@ -55,7 +49,6 @@ export function priceQuote(
   deliveryFeeCents: number | null,
 ): QuoteAmounts {
   let subtotal = 0;
-  let extrasTotal = 0;
   let discountTotal = 0;
   let allPurchasable = true;
   const out: CheckoutQuoteLineDto[] = lines.map((line) => {
@@ -67,8 +60,6 @@ export function priceQuote(
         quantity: line.quantity,
         status: line.status,
         unitPrice: null,
-        modifiers: [],
-        extrasPerUnit: null,
         lineSubtotal: null,
         discount: null,
         promotionId: null,
@@ -76,14 +67,13 @@ export function priceQuote(
         previousUnitPrice: null,
       };
     }
-    const lineSubtotal = (line.unitCents + line.extrasPerUnitCents) * line.quantity;
+    const lineSubtotal = line.unitCents * line.quantity;
     const found = discounts.get(line.index);
     const discount = found?.cents ?? 0;
     if (discount < 0 || discount > line.unitCents * line.quantity) {
       throw new RangeError('descuento fuera de rango'); // el evaluador garantiza descuento <= base: nunca ocurre
     }
     subtotal += lineSubtotal;
-    extrasTotal += line.extrasPerUnitCents * line.quantity;
     discountTotal += discount;
     return {
       index: line.index,
@@ -91,8 +81,6 @@ export function priceQuote(
       quantity: line.quantity,
       status: line.status,
       unitPrice: centsToDecimal(line.unitCents),
-      modifiers: line.modifiers,
-      extrasPerUnit: centsToDecimal(line.extrasPerUnitCents),
       lineSubtotal: centsToDecimal(lineSubtotal),
       discount: centsToDecimal(discount),
       promotionId: discount > 0 ? (found?.promotionId ?? null) : null,
@@ -107,7 +95,6 @@ export function priceQuote(
   return {
     lines: out,
     subtotal: centsToDecimal(subtotal),
-    extrasTotal: centsToDecimal(extrasTotal),
     discountTotal: centsToDecimal(discountTotal),
     deliveryFee: deliveryFeeCents === null ? null : centsToDecimal(deliveryFeeCents),
     total: totalCents === null ? null : centsToDecimal(totalCents),

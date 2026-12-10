@@ -31,8 +31,6 @@ import { UnavailableIntegrationAdapter } from '../src/delivery-coverage/unavaila
 import { IdentityService } from '../src/identity/identity.service.js';
 import { LocationsRepository } from '../src/locations/locations.repository.js';
 import { LocationsService } from '../src/locations/locations.service.js';
-import { ModifierSelectionService } from '../src/modifiers/modifier-selection.service.js';
-import { ModifiersRepository } from '../src/modifiers/modifiers.repository.js';
 import { hashGuestToken } from '../src/orders/order-access-token.js';
 import { keyHashOf } from '../src/orders/order-idempotency.js';
 import { NoopOrderEventsPublisher } from '../src/orders/order-events.publisher.js';
@@ -71,7 +69,7 @@ const SECRET = 'q'.repeat(40);
 const ready = url
   ? await withClient(url, async (c) => {
       const res = await c.query<{ n: number }>(
-        `SELECT count(*)::int AS n FROM unnest(ARRAY['app.products','app.branch_products','app.modifiers','app.promotions','app.delivery_zones','app.customer_addresses','app.municipalities','app.orders','app.order_items','app.order_idempotency_keys','app.order_access_tokens']) t
+        `SELECT count(*)::int AS n FROM unnest(ARRAY['app.products','app.branch_products','app.promotions','app.delivery_zones','app.customer_addresses','app.municipalities','app.orders','app.order_items','app.order_idempotency_keys','app.order_access_tokens']) t
           WHERE to_regclass(t) IS NOT NULL`,
       );
       return (res.rows[0]?.n ?? 0) === 11;
@@ -107,7 +105,6 @@ describe.skipIf(!url || !ready)('Pedidos contra PostgreSQL real (F20)', () => {
   const productIds = new Set<string>();
   const categoryIds = new Set<string>();
   const promotionIds = new Set<string>();
-  const groupIds = new Set<string>();
   const authUserIds = new Set<string>();
   const queries = { n: 0 };
   let originalQuery: typeof pg.Client.prototype.query;
@@ -176,21 +173,6 @@ describe.skipIf(!url || !ready)('Pedidos contra PostgreSQL real (F20)', () => {
     productIds.add(p.id);
     return p;
   };
-  const newGroup = async (productId: string, options: [string, string][]) => {
-    const g = await prisma.modifierGroup.create({
-      data: { name: `G ${run} ${randomUUID().slice(0, 4)}`, minSelect: 0, maxSelect: 2 },
-    });
-    groupIds.add(g.id);
-    const ids: string[] = [];
-    for (const [i, [name, extraPrice]] of options.entries()) {
-      const m = await prisma.modifier.create({
-        data: { groupId: g.id, name: `${name} ${run}`, extraPrice, sortOrder: i },
-      });
-      ids.push(m.id);
-    }
-    await prisma.productModifierGroup.create({ data: { productId, groupId: g.id, sortOrder: 0 } });
-    return { groupId: g.id, optionIds: ids };
-  };
   const newCustomer = async (): Promise<Principal> => {
     const p: Principal = {
       authUserId: randomUUID(),
@@ -207,11 +189,7 @@ describe.skipIf(!url || !ready)('Pedidos contra PostgreSQL real (F20)', () => {
     );
     return p;
   };
-  const line = (productId: string, quantity = 1, selections: unknown[] = []) => ({
-    productId,
-    quantity,
-    selections,
-  });
+  const line = (productId: string, quantity = 1) => ({ productId, quantity });
   const delivery = (
     branchId: string,
     lines: unknown[],
@@ -281,7 +259,6 @@ describe.skipIf(!url || !ready)('Pedidos contra PostgreSQL real (F20)', () => {
     const identity = new IdentityService(prisma, audit);
     const addresses = new CustomerAddressesService(prisma, identity, audit);
     const offers = new BranchOffersService(bpRepo, catQuery);
-    const modifiers = new ModifierSelectionService(new ModifiersRepository(prisma));
     const candidates = new PromotionCandidatesService(new PromotionsRepository(prisma));
     const evaluator = new PromotionEvaluator(TZ);
     const clock = new SystemClock();
@@ -299,7 +276,6 @@ describe.skipIf(!url || !ready)('Pedidos contra PostgreSQL real (F20)', () => {
     );
     quotes = new CheckoutQuoteService(
       offers,
-      modifiers,
       candidates,
       evaluator,
       openPort,
@@ -333,7 +309,7 @@ describe.skipIf(!url || !ready)('Pedidos contra PostgreSQL real (F20)', () => {
     vi.restoreAllMocks();
     if (!prisma) return;
     if (ready && url) {
-      // Los pedidos de la prueba primero (FK RESTRICT hacia sucursales, productos, extras y promociones).
+      // Los pedidos de la prueba primero (FK RESTRICT hacia sucursales, productos y promociones).
       await withClient(url, async (c) => {
         const ids = (
           await c.query<{ id: string }>(
@@ -356,10 +332,6 @@ describe.skipIf(!url || !ready)('Pedidos contra PostgreSQL real (F20)', () => {
           ]) {
             await c.query(`DELETE FROM app.${t} WHERE order_id = ANY($1::uuid[])`, [ids]);
           }
-          await c.query(
-            'DELETE FROM app.order_item_modifiers WHERE order_item_id IN (SELECT id FROM app.order_items WHERE order_id = ANY($1::uuid[]))',
-            [ids],
-          );
           await c.query('DELETE FROM app.order_items WHERE order_id = ANY($1::uuid[])', [ids]);
           await deletePaymentsOf(c, ids); // F24 (0019): FK RESTRICT hacia orders
           await c.query('DELETE FROM app.orders WHERE id = ANY($1::uuid[])', [ids]);
@@ -379,18 +351,6 @@ describe.skipIf(!url || !ready)('Pedidos contra PostgreSQL real (F20)', () => {
     }
     await prisma.$disconnect();
     if (ready && url) {
-      await withClient(url, async (c) => {
-        await c.query(
-          'DELETE FROM app.product_modifier_groups WHERE product_id = ANY($1::uuid[])',
-          [[...productIds]],
-        );
-        await c.query('DELETE FROM app.modifiers WHERE group_id = ANY($1::uuid[])', [
-          [...groupIds],
-        ]);
-        await c.query('DELETE FROM app.modifier_groups WHERE id = ANY($1::uuid[])', [
-          [...groupIds],
-        ]);
-      });
       await cleanupTestData(url, { authUserIds, branchIds, productIds, categoryIds });
     }
   });
@@ -458,14 +418,10 @@ describe.skipIf(!url || !ready)('Pedidos contra PostgreSQL real (F20)', () => {
     ).rejects.toThrow();
   });
 
-  it('filas 2, 9, 10, 11, 21: OWN con zona, extras, promoción y snapshots inmutables ante cambios del catálogo', async (ctx) => {
+  it('filas 2, 9, 10, 11, 21: OWN con zona, promoción y snapshots inmutables ante cambios del catálogo', async (ctx) => {
     skipUnlessReady(ctx);
     const branch = await newBranch({ zone: false });
     const product = await newProduct((await newCategory()).id, '100.00');
-    const group = await newGroup(product.id, [
-      ['Aguacate', '5.00'],
-      ['Queso', '2.50'],
-    ]);
     await prisma.branchDeliverySettings.upsert({
       where: { branchId: branch },
       create: { branchId: branch, ownDeliveryZonesEnabled: true },
@@ -492,12 +448,7 @@ describe.skipIf(!url || !ready)('Pedidos contra PostgreSQL real (F20)', () => {
     const base = {
       cart: {
         branchId: branch,
-        lines: [
-          line(product.id, 2, [
-            { groupId: group.groupId, optionId: group.optionIds[0], quantity: 1 },
-            { groupId: group.groupId, optionId: group.optionIds[1], quantity: 1 },
-          ]),
-        ],
+        lines: [line(product.id, 2)],
       },
       fulfillment: {
         type: 'DELIVERY',
@@ -514,46 +465,34 @@ describe.skipIf(!url || !ready)('Pedidos contra PostgreSQL real (F20)', () => {
       }),
     );
     const id = res.body.order.id;
-    // (100 + 7.50) x 2 = 215.00; descuento 10% sobre 200.00 = 20.00; + tarifa 15.00 = 210.00.
+    // 100 x 2 = 200.00; descuento 10% = 20.00; + tarifa 15.00 = 195.00.
     expect(res.body.order).toMatchObject({
-      subtotal: '215.00',
-      extrasTotal: '15.00',
+      subtotal: '200.00',
       discountTotal: '20.00',
       deliveryFee: '15.00',
-      total: '210.00',
+      total: '195.00',
       deliveryProvider: 'OWN',
       address: { municipalityName: 'Guatemala', zone: 'Zona 10', addressLine: '6a avenida 12-34' },
     });
     // Coherencia líneas <-> totales (la verifica la aplicación; aquí, contra lo persistido).
     const [sums] = await q<{ lines: string; disc: string; promos: string }>(
-      `SELECT (SELECT sum((unit_price + extras_per_unit) * quantity) FROM app.order_items WHERE order_id = $1)::text AS lines,
+      `SELECT (SELECT sum(unit_price * quantity) FROM app.order_items WHERE order_id = $1)::text AS lines,
               (SELECT sum(line_discount) FROM app.order_items WHERE order_id = $1)::text AS disc,
               (SELECT sum(amount) FROM app.order_promotions WHERE order_id = $1)::text AS promos`,
       [id],
     );
-    expect(sums).toMatchObject({ lines: '215.00', disc: '20.00', promos: '20.00' });
+    expect(sums).toMatchObject({ lines: '200.00', disc: '20.00', promos: '20.00' });
     expect(await sql.count('order_addresses', id)).toBe(1);
-    const mods = await q<{ modifier_name: string; unit_extra_price: string }>(
-      'SELECT modifier_name, unit_extra_price::text FROM app.order_item_modifiers WHERE order_item_id IN (SELECT id FROM app.order_items WHERE order_id = $1) ORDER BY modifier_name',
-      [id],
-    );
-    expect(mods.map((m) => m.modifier_name)).toEqual([`Aguacate ${run}`, `Queso ${run}`]);
-    // Cambiar catálogo y extras después NO altera el pedido.
+    // Cambiar el catálogo después NO altera el pedido.
     await prisma.product.update({
       where: { id: product.id },
       data: { name: 'Otro nombre', basePrice: '999.00' },
-    });
-    await prisma.modifier.update({
-      where: { id: group.optionIds[0] as string },
-      data: { name: 'Renombrado', extraPrice: '50.00' },
     });
     const reread = await orders.get(undefined, id, res.body.access?.guestToken);
     expect(reread.lines[0]).toMatchObject({
       productName: product.name,
       unitPrice: '100.00',
-      extrasPerUnit: '7.50',
     });
-    expect(reread.lines[0]?.modifiers.map((m) => m.name)).toContain(`Aguacate ${run}`);
     expect(reread.promotions).toEqual([{ name: `Auto ${run}`, amount: '20.00' }]);
   });
 
@@ -694,7 +633,6 @@ describe.skipIf(!url || !ready)('Pedidos contra PostgreSQL real (F20)', () => {
       deliveryProvider: 'OWN',
       notes: null,
       subtotal: '10.00',
-      extrasTotal: '0.00',
       discountTotal: '0.00',
       deliveryFee: '0.00',
       total: '10.00',
@@ -714,9 +652,7 @@ describe.skipIf(!url || !ready)('Pedidos contra PostgreSQL real (F20)', () => {
           productName: 'X',
           quantity: 1,
           unitPrice: '10.00',
-          extrasPerUnit: '0.00',
           lineDiscount: '0.00',
-          modifiers: [],
         },
       ],
       promotions: [],
@@ -785,7 +721,6 @@ describe.skipIf(!url || !ready)('Pedidos contra PostgreSQL real (F20)', () => {
       deliveryProvider: 'OWN',
       notes: null,
       subtotal: '10.00',
-      extrasTotal: '0.00',
       discountTotal: '0.00',
       deliveryFee: '0.00',
       total: '10.00',
@@ -805,9 +740,7 @@ describe.skipIf(!url || !ready)('Pedidos contra PostgreSQL real (F20)', () => {
           productName: 'X',
           quantity: 1,
           unitPrice: '10.00',
-          extrasPerUnit: '0.00',
           lineDiscount: '0.00',
-          modifiers: [],
         },
       ],
       promotions: [],
@@ -933,7 +866,6 @@ describe.skipIf(!url || !ready)('Pedidos contra PostgreSQL real (F20)', () => {
       'orders',
       'order_addresses',
       'order_items',
-      'order_item_modifiers',
       'order_promotions',
       'order_status_history',
       'order_access_tokens',
@@ -958,11 +890,6 @@ describe.skipIf(!url || !ready)('Pedidos contra PostgreSQL real (F20)', () => {
     skipUnlessReady(ctx);
     const branch = await newBranch();
     const product = await newProduct((await newCategory()).id, '10.00');
-    const group = await newGroup(product.id, [
-      ['Extra', '1.00'],
-      ['Otro', '2.00'],
-    ]);
-    const sel = [{ groupId: group.groupId, optionId: group.optionIds[0], quantity: 1 }];
     const measure = async (lines: unknown[]) => {
       const body = await orderBody(delivery(branch, lines));
       queries.n = 0;
@@ -970,8 +897,8 @@ describe.skipIf(!url || !ready)('Pedidos contra PostgreSQL real (F20)', () => {
       const res = await orders.create(undefined, key(), body);
       return { total: queries.n, id: res.body.order.id };
     };
-    const one = await measure([line(product.id, 1, sel)]);
-    const many = await measure(Array.from({ length: 30 }, () => line(product.id, 1, sel)));
+    const one = await measure([line(product.id, 1)]);
+    const many = await measure(Array.from({ length: 30 }, () => line(product.id, 1)));
     // ±1: la purga perezosa (1/50) puede añadir una sentencia a una de las dos mediciones.
     expect(Math.abs(many.total - one.total)).toBeLessThanOrEqual(1);
     expect(await sql.count('order_items', many.id)).toBe(30);

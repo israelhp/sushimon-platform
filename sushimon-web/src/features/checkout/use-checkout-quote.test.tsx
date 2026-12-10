@@ -67,7 +67,7 @@ function setup() {
 
 const cartOf = (productId: string, quantity = 1): QuoteInputs['cart'] => ({
   branchId: 'b1',
-  lines: [{ productId, quantity, selections: [] }],
+  lines: [{ productId, quantity }],
 });
 const inputsOf = (over: Partial<QuoteInputs> = {}): QuoteInputs => ({
   cart: cartOf('a'),

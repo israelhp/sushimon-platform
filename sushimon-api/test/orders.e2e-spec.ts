@@ -57,8 +57,6 @@ async function createApp(
   const { PrismaService } = await import('../src/database/prisma.service.js');
   const { JWKS_RESOLVER } = await import('../src/auth/jwt-verifier.service.js');
   const { BranchOffersService } = await import('../src/branch-products/branch-offers.service.js');
-  const { ModifierSelectionService } =
-    await import('../src/modifiers/modifier-selection.service.js');
   const { PromotionCandidatesService } =
     await import('../src/promotions/promotion-candidates.service.js');
   const { BRANCH_AVAILABILITY_PORT } =
@@ -81,8 +79,6 @@ async function createApp(
     .useValue(keys.jwks)
     .overrideProvider(BranchOffersService)
     .useValue(h.offers)
-    .overrideProvider(ModifierSelectionService)
-    .useValue(h.modifiers)
     .overrideProvider(PromotionCandidatesService)
     .useValue(h.candidates)
     .overrideProvider(BRANCH_AVAILABILITY_PORT)
@@ -113,7 +109,7 @@ async function createApp(
 
 const cartOf = (over: Body = {}) => ({
   branchId: A,
-  lines: [{ productId: P1, quantity: 2, selections: [] }],
+  lines: [{ productId: P1, quantity: 2 }],
   ...over,
 });
 // ADR-0036: todo pedido es a domicilio e inmediato (`PICKUP` => 400).
@@ -238,7 +234,6 @@ describe('POST /v1/orders y GET /v1/orders/{id} (e2e, F20)', () => {
           'deliveryProvider',
           'discountTotal',
           'displayNumber',
-          'extrasTotal',
           'fulfillmentType',
           'id',
           'lines',
@@ -366,7 +361,7 @@ describe('POST /v1/orders y GET /v1/orders/{id} (e2e, F20)', () => {
         {
           ...base,
           cart: cartOf({
-            lines: [{ productId: P1, quantity: 1, selections: [], unitPrice: '1.00' }],
+            lines: [{ productId: P1, quantity: 1, unitPrice: '1.00' }],
           }),
         },
         { key: keyOf('q') },
@@ -381,7 +376,6 @@ describe('POST /v1/orders y GET /v1/orders/{id} (e2e, F20)', () => {
       const lines = Array.from({ length: 31 }, () => ({
         productId: P1,
         quantity: 1,
-        selections: [],
       }));
       const many = await post({ ...base, cart: cartOf({ lines }) }).expect(400);
       expect((many.body as Body)['code']).toBe('QUOTE_LIMITS_EXCEEDED');
@@ -441,7 +435,7 @@ describe('POST /v1/orders y GET /v1/orders/{id} (e2e, F20)', () => {
       );
       expect((withSession.body as Body)['code']).toBe('QUOTE_INVALID');
       const other = await post(
-        { ...input, cart: cartOf({ lines: [{ productId: P2, quantity: 1, selections: [] }] }) },
+        { ...input, cart: cartOf({ lines: [{ productId: P2, quantity: 1 }] }) },
         { key: keyOf('r') },
       ).expect(422);
       expect((other.body as Body)['code']).toBe('QUOTE_INVALID');
@@ -521,7 +515,7 @@ describe('POST /v1/orders y GET /v1/orders/{id} (e2e, F20)', () => {
       const input = await orderOf();
       const first = await post(input).expect(201);
       const other = await orderOf({
-        cart: cartOf({ lines: [{ productId: P2, quantity: 1, selections: [] }] }),
+        cart: cartOf({ lines: [{ productId: P2, quantity: 1 }] }),
       });
       const res = await post(other).expect(409);
       expect((res.body as Body)['code']).toBe('IDEMPOTENCY_KEY_REUSED');

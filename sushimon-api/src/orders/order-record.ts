@@ -5,7 +5,7 @@ const byName = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 /**
  * Registro en memoria equivalente a la lectura posterior de la BD (mismo orden que `ORDER_SELECT`: líneas por `lineNo`,
- * extras y promociones por nombre): el 201 y el 200 de una repetición devuelven el mismo cuerpo. Los importes ya son
+ * promociones por nombre): el 201 y el 200 de una repetición devuelven el mismo cuerpo. Los importes ya son
  * cadenas de 2 decimales (salen de la recotización).
  */
 export function buildOrderRecord(
@@ -24,7 +24,6 @@ export function buildOrderRecord(
     notes: order.notes,
     status: 'pending',
     subtotal: dec(order.subtotal),
-    extrasTotal: dec(order.extrasTotal),
     discountTotal: dec(order.discountTotal),
     deliveryFee: dec(order.deliveryFee),
     total: dec(order.total),
@@ -54,12 +53,8 @@ export function buildOrderRecord(
         productName: l.productName,
         quantity: l.quantity,
         unitPrice: dec(l.unitPrice),
-        extrasPerUnit: dec(l.extrasPerUnit),
         lineDiscount: dec(l.lineDiscount),
         notes: null,
-        modifiers: l.modifiers
-          .map((m) => ({ modifierName: m.modifierName, unitExtraPrice: dec(m.unitExtraPrice) }))
-          .sort((a, b) => byName(a.modifierName, b.modifierName)),
       })),
     promotions: order.promotions
       .map((p) => ({ promotionName: p.promotionName, amount: dec(p.amount) }))

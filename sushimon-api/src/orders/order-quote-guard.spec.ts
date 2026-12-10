@@ -61,7 +61,7 @@ const quoteDto = (over: Partial<CheckoutQuoteDto> = {}): CheckoutQuoteDto =>
   }) as unknown as CheckoutQuoteDto;
 
 const body: OrderQuoteBody = {
-  cart: { branchId: U, lines: [{ productId: U, quantity: 1, selections: [] }] },
+  cart: { branchId: U, lines: [{ productId: U, quantity: 1 }] },
   fulfillment: { type: 'DELIVERY', municipalityId: U },
 };
 

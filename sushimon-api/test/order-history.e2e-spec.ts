@@ -184,8 +184,6 @@ async function createApp(keys: TestKeys, world: World, opts: { gate?: unknown } 
   const { OrderSourceRepository } = await import('../src/orders/order-source.repository.js');
   const { OrdersRepository } = await import('../src/orders/orders.repository.js');
   const { BranchOffersService } = await import('../src/branch-products/branch-offers.service.js');
-  const { ModifierSelectionService } =
-    await import('../src/modifiers/modifier-selection.service.js');
   const { ProductsQueryService } = await import('../src/products/products-query.service.js');
   const { BRANCH_AVAILABILITY_PORT } =
     await import('../src/branch-schedule/branch-availability.port.js');
@@ -209,34 +207,6 @@ async function createApp(keys: TestKeys, world: World, opts: { gate?: unknown } 
     .useValue({
       inspect: (_b: string, ids: string[]) =>
         Promise.resolve(new Map(ids.map((p) => [p, { state: 'OK', price: '80.00' }]))),
-    })
-    .overrideProvider(ModifierSelectionService)
-    .useValue({
-      findOffers: (ids: string[]) =>
-        Promise.resolve(
-          new Map(
-            ids.map((p) => [
-              p,
-              [
-                {
-                  id: '00000000-0000-4000-8000-000000000b01',
-                  name: 'Extras',
-                  minSelect: 0,
-                  maxSelect: 2,
-                  active: true,
-                  options: [
-                    {
-                      id: '00000000-0000-4000-8000-0000000000c1',
-                      name: 'Soya extra',
-                      extraPrice: '5.00',
-                      active: true,
-                    },
-                  ],
-                },
-              ],
-            ]),
-          ),
-        ),
     })
     .overrideProvider(ProductsQueryService)
     .useValue({
@@ -417,7 +387,7 @@ describe('GET /v1/me/orders (e2e, F23)', () => {
       publicStatus: 'received',
       terminal: false,
       itemCount: 3,
-      total: '165.00',
+      total: '155.00',
       currency: 'GTQ',
     });
     const raw = JSON.stringify(body);
@@ -650,7 +620,6 @@ describe('GET /v1/orders/{id}/receipt (e2e, F23)', () => {
         'deliveryFee',
         'discountTotal',
         'displayNumber',
-        'extrasTotal',
         'fiscalStatus',
         'fulfillment',
         'generatedAt',
@@ -679,7 +648,7 @@ describe('GET /v1/orders/{id}/receipt (e2e, F23)', () => {
         tendered: null,
         change: null,
       },
-      total: '165.00',
+      total: '155.00',
     });
   });
 
@@ -942,7 +911,7 @@ describe('POST /v1/orders/{id}/reorder-preview (e2e, F23)', () => {
       expect(p.lines[0]).toMatchObject({
         lineNo: 1,
         status: 'AVAILABLE',
-        current: { unitPrice: '80.00', extrasPerUnit: '5.00' },
+        current: { unitPrice: '80.00' },
         candidate: {
           slug: 'roll-california',
           line: { productId: PRODUCT, quantity: 2 },
@@ -953,7 +922,7 @@ describe('POST /v1/orders/{id}/reorder-preview (e2e, F23)', () => {
         available: 1,
         canAddAny: true,
         units: 2,
-        estimatedSubtotal: '170.00',
+        estimatedSubtotal: '160.00',
       });
     }
     expect(world.writes).toBe(0);

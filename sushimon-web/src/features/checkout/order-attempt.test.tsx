@@ -13,7 +13,7 @@ const intent = (over: Partial<OrderIntent> = {}): OrderIntent => ({
   quote: {
     cart: {
       branchId: 'b1',
-      lines: [{ productId: 'p1', quantity: 2, selections: [] }],
+      lines: [{ productId: 'p1', quantity: 2 }],
     },
     fulfillment: { type: 'DELIVERY', municipalityId: 'm1', zone: null },
     couponCode: '',
@@ -56,7 +56,7 @@ describe('order-attempt · clave de idempotencia estable por intento lógico (F2
       {
         quote: {
           ...intent().quote,
-          cart: { branchId: 'b1', lines: [{ productId: 'p1', quantity: 3, selections: [] }] },
+          cart: { branchId: 'b1', lines: [{ productId: 'p1', quantity: 3 }] },
         },
       },
     ];

@@ -189,7 +189,7 @@ export interface CartActions {
    * un estado ambiguo ni el flujo simulado (que usa `clear()`).
    */
   clearAfterOrder: (orderId: ConfirmedOrderId) => void;
-  /** Escribe en la presentación lo vigente de la sucursal (no toca `selections`, cantidades ni `updatedAt`). */
+  /** Escribe en la presentación lo vigente de la sucursal (no toca cantidades, notas ni `updatedAt`). */
   applyRevalidation: (patches: readonly LinePatch[]) => void;
   acknowledgePrice: (lineId: string) => void;
   /** Confirma el cambio de sucursal con el plan que el cliente vio (conserva solo las válidas). */
@@ -316,21 +316,18 @@ export function useCartQuantity(productId: string): number {
   );
 }
 
-/** Forma del producto en el carrito: cuántas líneas tiene y si alguna lleva extras (snapshot primitivo). */
+/** Forma del producto en el carrito: cuántas líneas tiene (snapshot primitivo). */
 export function useCartProductShape(productId: string): {
   lineCount: number;
-  hasSelections: boolean;
 } {
   const key = useSyncExternalStore(
     cartStore.subscribe,
     () => {
-      const mine = cartStore.get().lines.filter((l) => l.productId === productId);
-      return `${mine.length}:${mine.some((l) => l.selections.length > 0) ? 1 : 0}`;
+      return String(cartStore.get().lines.filter((l) => l.productId === productId).length);
     },
-    () => '0:0',
+    () => '0',
   );
-  const [lineCount, sel] = key.split(':');
-  return { lineCount: Number(lineCount), hasSelections: sel === '1' };
+  return { lineCount: Number(key) };
 }
 
 export function useCartLines(): readonly CartLine[] {

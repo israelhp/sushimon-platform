@@ -27,17 +27,6 @@ export class CheckoutBranchStateDto {
   nextOpensAt!: string | null;
 }
 
-export class CheckoutModifierLineDto {
-  @ApiProperty({ type: String, format: 'uuid' })
-  groupId!: string;
-
-  @ApiProperty({ type: String, format: 'uuid' })
-  optionId!: string;
-
-  @ApiProperty({ type: String, example: '5.00' })
-  extraPrice!: string;
-}
-
 export class CheckoutQuoteLineDto {
   @ApiProperty({ type: Number })
   index!: number;
@@ -53,12 +42,6 @@ export class CheckoutQuoteLineDto {
 
   @ApiProperty({ type: String, nullable: true })
   unitPrice!: string | null;
-
-  @ApiProperty({ type: [CheckoutModifierLineDto] })
-  modifiers!: CheckoutModifierLineDto[];
-
-  @ApiProperty({ type: String, nullable: true })
-  extrasPerUnit!: string | null;
 
   @ApiProperty({ type: String, nullable: true })
   lineSubtotal!: string | null;
@@ -160,9 +143,6 @@ export class CheckoutQuoteDto {
 
   @ApiProperty({ type: String })
   subtotal!: string;
-
-  @ApiProperty({ type: String })
-  extrasTotal!: string;
 
   @ApiProperty({ type: String })
   discountTotal!: string;

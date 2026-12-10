@@ -107,16 +107,12 @@ describe('F23 · mensajes del historial, el recibo y «Volver a pedir» (es/en)'
     },
   );
 
-  it('incluye la leyenda no fiscal y los 11 códigos de diagnóstico en ambos idiomas', () => {
+  it('incluye la leyenda no fiscal y los 7 códigos de diagnóstico en ambos idiomas', () => {
     const codes = [
       'PRODUCT_REMOVED',
       'PRODUCT_INACTIVE',
       'PRODUCT_OUT_OF_STOCK',
       'BRANCH_UNAVAILABLE',
-      'OPTION_REMOVED',
-      'OPTION_INACTIVE',
-      'GROUP_RULE_CHANGED',
-      'REQUIRED_SELECTION_MISSING',
       'PRICE_CHANGED',
       'QUANTITY_ADJUSTED',
       'NOTE_DROPPED',

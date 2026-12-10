@@ -546,11 +546,9 @@ describe('ADR-0035 mock · eliminar producto (DELETE /v1/admin/products/:id)', (
       available: false,
       updatedAt: '2026-11-01T00:00:00.000Z',
     });
-    expect(h.store.productModifierGroups['sushi-pizza']?.length).toBeGreaterThan(0);
     h.asStaff('admin');
     await products.deleteAdminProduct(h.client, 'sushi-pizza');
     expect(h.store.branchProducts.some((r) => r.productId === 'sushi-pizza')).toBe(false);
-    expect(h.store.productModifierGroups['sushi-pizza']).toBeUndefined();
     h.asCustomer();
     expect((await listMyFavoriteIds(h.client)).favoriteProductIds).not.toContain('sushi-pizza');
 

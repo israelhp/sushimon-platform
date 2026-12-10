@@ -195,9 +195,6 @@ export class AdminOrderDetailDto extends AdminOrderSummaryDto {
   subtotal!: string;
 
   @ApiProperty({ type: String })
-  extrasTotal!: string;
-
-  @ApiProperty({ type: String })
   discountTotal!: string;
 
   @ApiProperty({ type: String })

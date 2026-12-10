@@ -40,7 +40,6 @@ const ORDER_SELECT = {
   notes: true,
   status: true,
   subtotal: true,
-  extrasTotal: true,
   discountTotal: true,
   deliveryFee: true,
   total: true,
@@ -67,13 +66,8 @@ const ORDER_SELECT = {
       productName: true,
       quantity: true,
       unitPrice: true,
-      extrasPerUnit: true,
       lineDiscount: true,
       notes: true,
-      modifiers: {
-        orderBy: { modifierName: 'asc' },
-        select: { modifierName: true, unitExtraPrice: true },
-      },
     },
   },
   promotions: {
@@ -207,7 +201,7 @@ export class OrdersRepository {
   /**
    * Transacción de creación (READ COMMITTED, 1 conexión). Orden: `lock_timeout` local -> reclamo de la clave
    * (`INSERT … ON CONFLICT DO NOTHING`, que Prisma emite con `createMany({ skipDuplicates })`; un concurrente se BLOQUEA
-   * aquí hasta que el ganador confirme o revierta) -> pedido -> dirección -> líneas -> extras -> promociones ->
+   * aquí hasta que el ganador confirme o revierta) -> pedido -> dirección -> líneas -> promociones ->
    * historial inicial `pending` -> token de invitado -> auditoría `order.created`. La FK `order_id` de la clave es
    * DEFERRABLE: se comprueba al COMMIT. Si algo falla, TODO revierte (clave incluida).
    */
@@ -253,7 +247,6 @@ export class OrdersRepository {
             notes: order.notes,
             status: 'pending',
             subtotal: order.subtotal,
-            extrasTotal: order.extrasTotal,
             discountTotal: order.discountTotal,
             deliveryFee: order.deliveryFee,
             total: order.total,
@@ -277,20 +270,9 @@ export class OrdersRepository {
             productName: l.productName,
             quantity: l.quantity,
             unitPrice: l.unitPrice,
-            extrasPerUnit: l.extrasPerUnit,
             lineDiscount: l.lineDiscount,
           })),
         });
-        const modifiers = order.lines.flatMap((l, i) =>
-          l.modifiers.map((m) => ({
-            orderItemId: itemIds[i] as string,
-            modifierId: m.modifierId,
-            modifierName: m.modifierName,
-            quantity: 1,
-            unitExtraPrice: m.unitExtraPrice,
-          })),
-        );
-        if (modifiers.length > 0) await tx.orderItemModifier.createMany({ data: modifiers });
         if (order.promotions.length > 0) {
           await tx.orderPromotion.createMany({
             data: order.promotions.map((p) => ({ orderId: order.orderId, ...p })),

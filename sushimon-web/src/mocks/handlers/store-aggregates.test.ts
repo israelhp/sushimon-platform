@@ -231,7 +231,6 @@ describe('F17 mock · ficha con sucursal (getStoreProduct)', () => {
     expect(detail.offer).toEqual({ branchId: 'sucursal-2', price: '86.00', available: true });
     expect(detail.promotions?.length).toBeLessThanOrEqual(3);
     expect(detail.generatedAt).toBe(h.clock.now().toISOString());
-    expect(detail.modifierGroups).toBeDefined();
     const gas = await products.getStoreProduct(h.client, 'gaseosas', 'sucursal-2');
     expect(gas.offer?.available).toBe(false);
   });

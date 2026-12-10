@@ -8,7 +8,6 @@ import type {
   DraftOrder,
   OrderDetail,
   AdminProductMedia,
-  ModifierExtraPrice,
   ProductPrice,
   StaffRole,
   StoreConfig,
@@ -100,29 +99,6 @@ export interface BranchProductRecord {
   updatedAt: string;
 }
 
-/** F12: grupo de modificadores (`app.modifier_groups`). Sin borrado físico: solo `active=false`. */
-export interface ModifierGroupRecord {
-  id: string;
-  name: string;
-  minSelect: number;
-  maxSelect: number;
-  active: boolean;
-  createdAt: string;
-  updatedAt: string;
-}
-
-/** F12: opción de un grupo (`app.modifiers`). `extraPrice` es una cadena decimal (`"5.00"`). */
-export interface ModifierRecord {
-  id: string;
-  groupId: string;
-  name: string;
-  extraPrice: ModifierExtraPrice;
-  active: boolean;
-  sortOrder: number;
-  createdAt: string;
-  updatedAt: string;
-}
-
 /** F06: favorito del cliente (`customer_favorites`). Sin precios ni datos del producto: solo el id y cuándo se marcó. */
 export interface FavoriteRecord {
   productId: string;
@@ -138,10 +114,10 @@ export interface PlacedOrderRecord {
   ownerEmail: string | null;
   tokens: { token: string; expiresAt: string; revoked: boolean }[];
   /**
-   * F23: lo que el snapshot real conserva por línea y `OrderDetail` no expone (ids de producto y de opción), en el orden de
-   * `detail.lines`/`modifiers`. Alimenta «Volver a pedir». Ausente en registros antiguos (se diagnostican como producto retirado).
+   * F23: lo que el snapshot real conserva por línea y `OrderDetail` no expone (id de producto), en el orden de `detail.lines`.
+   * Alimenta «Volver a pedir». Ausente en registros antiguos (se diagnostican como producto retirado).
    */
-  lineRefs?: { productId: string | null; modifiers: { modifierId: string | null }[] }[];
+  lineRefs?: { productId: string | null }[];
   /** F23: registro derivado de un pedido BORRADOR sembrado (historial de la cuenta de demostración); su estado sigue al borrador. */
   derived?: boolean;
 }
@@ -227,11 +203,6 @@ export interface MockStore {
   mediaStorageUnavailable?: boolean;
   /** F14: simulación DETERMINISTA de `MEDIA_BUSY`: nº de escrituras de medios que fallarán con 503 antes de que una funcione. */
   mediaBusy?: number;
-  /**
-   * F12: simulación DETERMINISTA de `MODIFIERS_BUSY` (bloqueo no disponible o transacción agotada): nº de escrituras de
-   * modificadores (grupos, opciones, reordenar, asociar a producto) que fallarán con 503 antes de que una funcione.
-   */
-  modifiersBusy?: number;
   /** F15: simulación DETERMINISTA de `PROMOTIONS_BUSY`: nº de escrituras de promociones que fallarán con 503 antes de que una funcione. */
   promotionsBusy?: number;
   /** F16: simulación DETERMINISTA de `BANNERS_BUSY`: nº de escrituras de banners (alta, edición, borrado) y de lecturas que fallarán con 503 antes de que una funcione. */
@@ -254,11 +225,6 @@ export interface MockStore {
   mediaObjects: Record<string, SimulatedMediaObjectRecord>;
   /** F13: excepciones de precio/disponibilidad por sucursal (solo filas no por defecto). */
   branchProducts: BranchProductRecord[];
-  /** F12: grupos y opciones de modificadores (globales, compartibles entre productos). */
-  modifierGroups: ModifierGroupRecord[];
-  modifiers: ModifierRecord[];
-  /** F12: id de producto → ids de grupos asociados, en orden de asociación (máx. 10). */
-  productModifierGroups: Record<string, string[]>;
   /** F15: promociones y cupones (alcance explícito, `version` para concurrencia optimista). */
   promotions: PromotionRecord[];
   /** F16: banners del Inicio (imagen + texto alternativo + activo; `version` para concurrencia optimista; máx. 5; orden = creación). */
@@ -313,8 +279,6 @@ export interface MockStore {
     product: number;
     media: number;
     mediaAsset: number;
-    modifierGroup: number;
-    modifier: number;
     category: number;
     menuCategory: number;
     promotion: number;

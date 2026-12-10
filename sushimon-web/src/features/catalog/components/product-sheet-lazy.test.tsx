@@ -171,16 +171,13 @@ describe('ProductSheetHost · carga perezosa por slug (F17)', () => {
     await act(async () => gate.release());
   });
 
-  it('el total de «Agregar» es el mismo que el estimado del resumen con extras (un solo total)', async () => {
+  it('el botón «Agregar» muestra el total (precio × cantidad) de la ficha', async () => {
     await renderStore(<Opener id="sushi-pizza" slug="sushi-pizza" />, { branchId: 'sucursal-1' });
     fireEvent.click(screen.getByRole('button', { name: 'abrir' }));
     const dialog = await screen.findByRole('dialog', { name: 'Sushi Pizza' });
-    await within(dialog).findByRole('group', { name: /Salsa/ });
-    const estimated = within(dialog).getByText('Precio estimado por unidad').nextElementSibling;
-    const add = within(dialog).getByRole('button', { name: /^Agregar\s*Q/ });
+    const add = await within(dialog).findByRole('button', { name: /^Agregar\s*Q/ });
     const amount = (text: string | null | undefined) =>
       Number((text ?? '').replace(/[^0-9.]/g, ''));
-    expect(amount(add.textContent)).toBe(amount(estimated?.textContent));
     expect(amount(add.textContent)).toBeGreaterThan(0);
   });
 

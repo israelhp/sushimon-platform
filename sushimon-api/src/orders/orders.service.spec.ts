@@ -3,10 +3,7 @@ import {
   ADDR_OTHER,
   ADDR_OWN,
   coverageResult,
-  groupRow,
   MUNI_GUATEMALA,
-  mid,
-  optionRow,
   ownZone,
   P2,
 } from '../../test/support/checkout-harness.js';
@@ -78,7 +75,6 @@ describe('OrdersService (F20)', () => {
         fulfillmentType: 'DELIVERY',
         deliveryProvider: 'OWN',
         subtotal: '170.00',
-        extrasTotal: '0.00',
         discountTotal: '0.00',
         deliveryFee: '0.00',
         total: '170.00',
@@ -247,51 +243,22 @@ describe('OrdersService (F20)', () => {
       expect(JSON.stringify(h.ordersRepo.audits)).not.toContain('wasabi');
     });
 
-    it('extras y promociones: snapshot de nombres y precios; Σ promociones = descuento', async () => {
-      const g = mid(1);
-      h.modifiersRepo.seedGroup(groupRow(g, { minSelect: 1, maxSelect: 2 }), [
-        optionRow(mid(11), g, { extraPrice: '5.00', sortOrder: 0 }),
-        optionRow(mid(12), g, { extraPrice: '2.50', sortOrder: 1 }),
-      ]);
-      h.modifiersRepo.seedProduct(P1, [g]);
+    it('promociones: snapshot de nombres y precios; Σ promociones = descuento', async () => {
       const promo = h.repo.seed({ code: 'SUSHI10', kind: 'PERCENT', value: '10.00' });
       h.reader.promotionNames.set(promo.id, 'Diez por ciento');
-      h.reader.modifierNames.set(mid(11), 'Aguacate');
-      h.reader.modifierNames.set(mid(12), 'Queso crema');
       const input = await h.orderBody({
-        cart: {
-          branchId: A,
-          lines: [
-            {
-              productId: P1,
-              quantity: 2,
-              selections: [
-                { groupId: g, optionId: mid(11), quantity: 1 },
-                { groupId: g, optionId: mid(12), quantity: 1 },
-              ],
-            },
-          ],
-        },
+        cart: { branchId: A, lines: [{ productId: P1, quantity: 2 }] },
         couponCode: 'sushi10',
       });
       const { body: res } = await h.orders.create(undefined, KEY_A, input);
-      // (85.00 + 7.50) x 2 = 185.00; descuento 10% sobre 170.00 (los extras no se descuentan) = 17.00.
+      // 85.00 x 2 = 170.00; descuento 10% = 17.00.
       expect(res.order).toMatchObject({
-        subtotal: '185.00',
-        extrasTotal: '15.00',
+        subtotal: '170.00',
         discountTotal: '17.00',
-        total: '168.00',
+        total: '153.00',
         promotions: [{ name: 'Diez por ciento', amount: '17.00' }],
       });
-      expect(res.order.lines[0]).toMatchObject({
-        extrasPerUnit: '7.50',
-        discount: '17.00',
-        lineTotal: '168.00',
-        modifiers: [
-          { name: 'Aguacate', extraPrice: '5.00' },
-          { name: 'Queso crema', extraPrice: '2.50' },
-        ],
-      });
+      expect(res.order.lines[0]).toMatchObject({ discount: '17.00', lineTotal: '153.00' });
       const stored = [...h.ordersRepo.orders.values()][0]?.input;
       const sum = stored?.promotions.reduce((s, p) => s + Number(p.amount) * 100, 0);
       expect(sum).toBe(Number(stored?.discountTotal) * 100);
@@ -301,7 +268,6 @@ describe('OrdersService (F20)', () => {
       const lines = Array.from({ length: 30 }, (_, i) => ({
         productId: i % 2 === 0 ? P1 : P2,
         quantity: 1,
-        selections: [],
       }));
       await h.orders.create(undefined, KEY_A, await h.orderBody({ cart: { branchId: A, lines } }));
       expect(h.reader.calls).toBe(1);
@@ -376,7 +342,7 @@ describe('OrdersService (F20)', () => {
       const e3 = await err(
         h.orders.create(undefined, KEY_B, {
           ...guestInput,
-          cart: { branchId: A, lines: [{ productId: P1, quantity: 3, selections: [] }] },
+          cart: { branchId: A, lines: [{ productId: P1, quantity: 3 }] },
         }),
       );
       expect(codeOf(e3)).toBe('QUOTE_INVALID');
@@ -503,7 +469,7 @@ describe('OrdersService (F20)', () => {
     it('misma clave con otro cuerpo => 409 IDEMPOTENCY_KEY_REUSED y no devuelve ni crea nada', async () => {
       const first = await h.orders.create(undefined, KEY_A, await h.orderBody());
       const other = await h.orderBody({
-        cart: { branchId: A, lines: [{ productId: P2, quantity: 1, selections: [] }] },
+        cart: { branchId: A, lines: [{ productId: P2, quantity: 1 }] },
       });
       const e = await err(h.orders.create(undefined, KEY_A, other));
       expect([statusOf(e), codeOf(e)]).toEqual([409, 'IDEMPOTENCY_KEY_REUSED']);

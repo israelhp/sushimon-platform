@@ -14,7 +14,7 @@ const key = (n: number) => `0000000${n}-aaaa-4bbb-8ccc-dddddddddddd`;
 const quoteReq = (over: Partial<CheckoutQuoteRequest> = {}): CheckoutQuoteRequest => ({
   cart: {
     branchId: 'sucursal-1',
-    lines: [{ productId: 'dumplings', quantity: 2, selections: [] }],
+    lines: [{ productId: 'dumplings', quantity: 2 }],
   },
   fulfillment: { type: 'DELIVERY', municipalityId: 'mun-guatemala-guatemala', zone: 'Zona 10' },
   ...over,
@@ -198,7 +198,7 @@ describe('F20 mock · idempotencia', () => {
     const other = quoteReq({
       cart: {
         branchId: 'sucursal-1',
-        lines: [{ productId: 'dumplings', quantity: 3, selections: [] }],
+        lines: [{ productId: 'dumplings', quantity: 3 }],
       },
     });
     const e = await fail(createOrder(h.client, await body(h, {}, other), key(8)));

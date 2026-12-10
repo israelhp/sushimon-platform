@@ -22,8 +22,6 @@ import { validateEnv, type Env } from '../src/config/env.js';
 import { PrismaService } from '../src/database/prisma.service.js';
 import type { IdentityService } from '../src/identity/identity.service.js';
 import { MediaUrlService } from '../src/media/media-url.service.js';
-import { ModifiersQueryService } from '../src/modifiers/modifiers-query.service.js';
-import { ModifiersRepository } from '../src/modifiers/modifiers.repository.js';
 import { ProductsQueryService } from '../src/products/products-query.service.js';
 import { ProductsRepository } from '../src/products/products.repository.js';
 import { PromotionTimeService } from '../src/promotions/promotion-time.service.js';
@@ -180,11 +178,7 @@ describe.skipIf(!url || !ready)('Agregados públicos de la tienda contra Postgre
       new StoreDbGate(2, 8, 1_500),
     );
     detail = new StoreProductService(
-      new ProductsQueryService(
-        new ProductsRepository(prisma),
-        catQuery,
-        new ModifiersQueryService(new ModifiersRepository(prisma)),
-      ),
+      new ProductsQueryService(new ProductsRepository(prisma), catQuery),
       branches,
       offers,
       promotions,
