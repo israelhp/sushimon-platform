@@ -62,7 +62,15 @@ export function canonicalOrderBody(input: CanonicalOrderBodyInput): unknown {
       normalizeZoneLabel(body.fulfillment.zone),
     ),
     c: [input.contact.fullName, input.contact.phone, input.contact.email],
-    a: input.address ? [input.address.addressLine, input.address.referenceNote] : null,
+    a: input.address
+      ? [
+          input.address.addressLine,
+          input.address.referenceNote,
+          input.address.latitude,
+          input.address.longitude,
+          input.address.locationSource,
+        ]
+      : null,
     n: input.notes,
     m: input.paymentMethodPreference,
   };

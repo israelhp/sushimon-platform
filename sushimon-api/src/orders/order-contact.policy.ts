@@ -1,5 +1,10 @@
 import { BadRequestException } from '@nestjs/common';
 import { normalizeFullName } from '../customers/customer-profile.policy.js';
+import {
+  coordinateIssues,
+  roundCoordinate,
+  type LocationSource,
+} from '../common/geo/coordinates.js';
 import { contactIncomplete } from './orders-errors.js';
 
 /**
@@ -57,11 +62,18 @@ export function normalizeNotes(raw: string | undefined): string | null {
 export interface AddressTextInput {
   addressLine: string;
   referenceNote?: string | undefined;
+  latitude?: number | undefined;
+  longitude?: number | undefined;
+  locationSource?: LocationSource | undefined;
 }
 
 export interface AddressText {
   addressLine: string;
   referenceNote: string | null;
+  /** Punto de entrega (0027), ya validado: rango y Guatemala. `null` = sin coordenadas. */
+  latitude: number | null;
+  longitude: number | null;
+  locationSource: LocationSource | null;
 }
 
 export function normalizeAddressText(input: AddressTextInput): AddressText {
@@ -76,7 +88,23 @@ export function normalizeAddressText(input: AddressTextInput): AddressText {
     input.referenceNote === undefined
       ? null
       : sanitizeText(input.referenceNote, 'deliveryAddress.referenceNote', 1, REFERENCE_NOTE_MAX);
-  return { addressLine, referenceNote };
+
+  // Coordenadas (0027): van juntas, dentro de Guatemala, y el origen solo acompaña a un punto.
+  const issues = coordinateIssues(input.latitude, input.longitude);
+  if (issues.length > 0) {
+    throw invalid(`deliveryAddress.coordinates: ${issues[0] as string}`);
+  }
+  const hasPoint = input.latitude !== undefined && input.longitude !== undefined;
+  if (input.locationSource !== undefined && !hasPoint) {
+    throw invalid('deliveryAddress.locationSource: requiere latitude y longitude');
+  }
+  return {
+    addressLine,
+    referenceNote,
+    latitude: hasPoint ? roundCoordinate(input.latitude as number) : null,
+    longitude: hasPoint ? roundCoordinate(input.longitude as number) : null,
+    locationSource: hasPoint ? (input.locationSource ?? null) : null,
+  };
 }
 
 export interface ContactInput {

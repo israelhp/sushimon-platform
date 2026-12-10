@@ -66,6 +66,9 @@ describe('política de contacto (F20)', () => {
       {
         addressLine: '6a avenida 12-34',
         referenceNote: null,
+        latitude: null,
+        longitude: null,
+        locationSource: null,
       },
     );
     expect(status(() => normalizeAddressText({ addressLine: 'abc' }))).toBe(400);
@@ -74,6 +77,44 @@ describe('política de contacto (F20)', () => {
     expect(
       status(() => normalizeAddressText({ addressLine: 'Calle 1-23', referenceNote: 'a\u0007' })),
     ).toBe(400);
+  });
+
+  describe('coordenadas de la dirección de entrega (0027)', () => {
+    const line = { addressLine: '6a avenida 12-34' };
+
+    it('acepta un punto de Guatemala, lo redondea a 7 decimales y conserva el origen', () => {
+      expect(
+        normalizeAddressText({
+          ...line,
+          latitude: 14.59481234567,
+          longitude: -90.5126,
+          locationSource: 'GPS',
+        }),
+      ).toMatchObject({ latitude: 14.5948123, longitude: -90.5126, locationSource: 'GPS' });
+    });
+
+    it('sin coordenadas el origen queda null; con coordenadas y sin origen = origen desconocido', () => {
+      expect(normalizeAddressText(line)).toMatchObject({ latitude: null, locationSource: null });
+      expect(normalizeAddressText({ ...line, latitude: 14.6, longitude: -90.5 })).toMatchObject({
+        latitude: 14.6,
+        locationSource: null,
+      });
+    });
+
+    it('400 con un solo valor, fuera de rango, fuera de Guatemala u origen sin punto', () => {
+      for (const bad of [
+        { latitude: 14.6 },
+        { longitude: -90.5 },
+        { latitude: 95, longitude: -90.5 },
+        { latitude: -34.9, longitude: -56.2 },
+        { locationSource: 'GPS' as const },
+      ]) {
+        expect(
+          status(() => normalizeAddressText({ ...line, ...bad })),
+          JSON.stringify(bad),
+        ).toBe(400);
+      }
+    });
   });
 
   describe('resolveContact', () => {

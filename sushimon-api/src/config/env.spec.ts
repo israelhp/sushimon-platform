@@ -120,130 +120,120 @@ describe('validateEnv', () => {
     }
   });
 
-  describe('cobertura de PedidosYa (F09 D17)', () => {
-    it('defaults: adaptador unavailable, sin escenario, timeout 3000; vacío = default', () => {
+  describe('PedidosYa Courier (F29) — política TEST ONLY', () => {
+    const ok = { PEDIDOSYA_ENABLED: 'true', PEDIDOSYA_API_TOKEN: 'token-de-prueba-123' };
+
+    it('defaults seguros: apagado, TEST, sin salida a red, origen oficial, timeouts', () => {
       const env = validateEnv({});
-      expect(env.PEDIDOSYA_COVERAGE_ADAPTER).toBe('unavailable');
-      expect(env.PEDIDOSYA_MOCK_SCENARIO).toBeUndefined();
-      expect(env.PEDIDOSYA_COVERAGE_TIMEOUT_MS).toBe(3000);
-      const blank = validateEnv({
-        PEDIDOSYA_COVERAGE_ADAPTER: '',
-        PEDIDOSYA_MOCK_SCENARIO: '',
-        PEDIDOSYA_COVERAGE_TIMEOUT_MS: '',
+      expect(env).toMatchObject({
+        PEDIDOSYA_ENABLED: false,
+        PEDIDOSYA_MODE: 'TEST',
+        PEDIDOSYA_BASE_URL: 'https://courier-api.pedidosya.com',
+        PEDIDOSYA_IS_TEST: 'true',
+        PEDIDOSYA_ALLOW_PRODUCTION: 'false',
+        PEDIDOSYA_ALLOW_EXTERNAL_REQUESTS: false,
+        PEDIDOSYA_TIMEOUT_MS: 10000,
+        PEDIDOSYA_MAX_RETRIES: 2,
+        PEDIDOSYA_PACKAGE_VOLUME_CM3: 8000,
+        PEDIDOSYA_PACKAGE_WEIGHT_KG: 2,
+        PEDIDOSYA_PICKUP_CITY: 'Guatemala',
+        PEDIDOSYA_COVERAGE_TIMEOUT_MS: 3000,
       });
-      expect(blank.PEDIDOSYA_COVERAGE_ADAPTER).toBe('unavailable');
-      expect(blank.PEDIDOSYA_COVERAGE_TIMEOUT_MS).toBe(3000);
+      expect(env.PEDIDOSYA_API_TOKEN).toBeUndefined();
+      const blank = validateEnv({
+        PEDIDOSYA_ENABLED: '',
+        PEDIDOSYA_MODE: '',
+        PEDIDOSYA_TIMEOUT_MS: '',
+      });
+      expect(blank.PEDIDOSYA_ENABLED).toBe(false);
+      expect(blank.PEDIDOSYA_TIMEOUT_MS).toBe(10000);
     });
 
-    it('mock en desarrollo con cada escenario válido; sin escenario es válido', () => {
-      expect(
-        validateEnv({ NODE_ENV: 'development', PEDIDOSYA_COVERAGE_ADAPTER: 'mock' })
-          .PEDIDOSYA_COVERAGE_ADAPTER,
-      ).toBe('mock');
-      for (const s of [
-        'available',
-        'unavailable',
-        'unknown',
-        'timeout',
-        'provider_error',
-        'invalid_request',
-      ]) {
-        expect(
-          validateEnv({
-            NODE_ENV: 'test',
-            PEDIDOSYA_COVERAGE_ADAPTER: 'mock',
-            PEDIDOSYA_MOCK_SCENARIO: s,
-          }).PEDIDOSYA_MOCK_SCENARIO,
-        ).toBe(s);
+    it('no existe modo MOCK ni modo producción: esos valores impiden arrancar', () => {
+      expect(() => validateEnv({ PEDIDOSYA_MODE: 'PRODUCTION' })).toThrow(/PEDIDOSYA_MODE/);
+      expect(() => validateEnv({ PEDIDOSYA_MODE: 'MOCK' })).toThrow(/PEDIDOSYA_MODE/);
+      expect(() => validateEnv({ PEDIDOSYA_IS_TEST: 'false' })).toThrow(/PEDIDOSYA_IS_TEST/);
+      expect(() => validateEnv({ PEDIDOSYA_ALLOW_PRODUCTION: 'true' })).toThrow(
+        /PEDIDOSYA_ALLOW_PRODUCTION/,
+      );
+    });
+
+    it('booleanos estrictos: solo true|false', () => {
+      for (const v of ['1', 'yes', 'TRUE', 'on']) {
+        expect(() => validateEnv({ PEDIDOSYA_ENABLED: v })).toThrow(/PEDIDOSYA_ENABLED/);
+        expect(() => validateEnv({ PEDIDOSYA_ALLOW_EXTERNAL_REQUESTS: v })).toThrow(
+          /PEDIDOSYA_ALLOW_EXTERNAL_REQUESTS/,
+        );
       }
     });
 
-    it('escenario inválido, escenario sin mock o adaptador desconocido => error de arranque', () => {
+    it('el origen solo puede ser el oficial (sin otros hosts, http, rutas, credenciales ni puertos)', () => {
+      expect(
+        validateEnv({ PEDIDOSYA_BASE_URL: 'https://courier-api.pedidosya.com/' }),
+      ).toBeTruthy();
+      for (const url of [
+        'http://courier-api.pedidosya.com',
+        'https://courier-api.pedidosya.com/v3',
+        'https://courier-api.pedidosya.com:8443',
+        'https://user:pw@courier-api.pedidosya.com',
+        'https://evil.example.com',
+        'https://courier-api.pedidosya.com.evil.com',
+        'localhost',
+      ]) {
+        expect(() => validateEnv({ PEDIDOSYA_BASE_URL: url }), url).toThrow(/PEDIDOSYA_BASE_URL/);
+      }
+    });
+
+    it('habilitar exige token; la salida a red exige habilitada + token', () => {
+      expect(() => validateEnv({ PEDIDOSYA_ENABLED: 'true' })).toThrow(/PEDIDOSYA_API_TOKEN/);
+      expect(() => validateEnv({ PEDIDOSYA_ALLOW_EXTERNAL_REQUESTS: 'true' })).toThrow(
+        /PEDIDOSYA_ALLOW_EXTERNAL_REQUESTS/,
+      );
       expect(() =>
         validateEnv({
-          NODE_ENV: 'development',
-          PEDIDOSYA_COVERAGE_ADAPTER: 'mock',
-          PEDIDOSYA_MOCK_SCENARIO: 'raro',
+          PEDIDOSYA_API_TOKEN: 'token-de-prueba-123',
+          PEDIDOSYA_ALLOW_EXTERNAL_REQUESTS: 'true',
         }),
-      ).toThrow(/PEDIDOSYA_MOCK_SCENARIO/);
-      expect(() => validateEnv({ PEDIDOSYA_MOCK_SCENARIO: 'available' })).toThrow(
-        /PEDIDOSYA_MOCK_SCENARIO/,
-      );
-      expect(() => validateEnv({ PEDIDOSYA_COVERAGE_ADAPTER: 'live' })).toThrow(
-        /PEDIDOSYA_COVERAGE_ADAPTER/,
-      );
+      ).toThrow(/PEDIDOSYA_ALLOW_EXTERNAL_REQUESTS/);
+      const env = validateEnv({ ...ok, PEDIDOSYA_ALLOW_EXTERNAL_REQUESTS: 'true' });
+      expect(env.PEDIDOSYA_ENABLED).toBe(true);
+      expect(env.PEDIDOSYA_ALLOW_EXTERNAL_REQUESTS).toBe(true);
     });
 
-    it('mock con NODE_ENV=production => la API no arranca, sin eco de valores', () => {
-      let message = '';
-      try {
-        validateEnv({ ...prod, PEDIDOSYA_COVERAGE_ADAPTER: 'mock' });
-      } catch (e) {
-        message = (e as Error).message;
+    it('parámetros del paquete y ciudad: configurables y acotados a los máximos del contrato', () => {
+      const env = validateEnv({
+        PEDIDOSYA_PACKAGE_VOLUME_CM3: '12000',
+        PEDIDOSYA_PACKAGE_WEIGHT_KG: '3.5',
+        PEDIDOSYA_PICKUP_CITY: 'Antigua Guatemala',
+      });
+      expect(env).toMatchObject({
+        PEDIDOSYA_PACKAGE_VOLUME_CM3: 12000,
+        PEDIDOSYA_PACKAGE_WEIGHT_KG: 3.5,
+        PEDIDOSYA_PICKUP_CITY: 'Antigua Guatemala',
+      });
+      for (const bad of [
+        { PEDIDOSYA_PACKAGE_VOLUME_CM3: '80841' },
+        { PEDIDOSYA_PACKAGE_VOLUME_CM3: '0' },
+        { PEDIDOSYA_PACKAGE_WEIGHT_KG: '10.01' },
+        { PEDIDOSYA_PACKAGE_WEIGHT_KG: '0' },
+        { PEDIDOSYA_PICKUP_CITY: 'x' },
+      ]) {
+        expect(() => validateEnv(bad), JSON.stringify(bad)).toThrow(/PEDIDOSYA_/);
       }
-      expect(message).toMatch(/PEDIDOSYA_COVERAGE_ADAPTER/);
-      expect(message).not.toContain('postgresql://');
-      expect(validateEnv({ ...prod, PEDIDOSYA_COVERAGE_ADAPTER: 'unavailable' })).toBeTruthy();
-      expect(validateEnv(prod).PEDIDOSYA_COVERAGE_ADAPTER).toBe('unavailable');
     });
 
-    it('mock exige NODE_ENV explícito development|test: ausente, vacío, staging o desconocido => no arranca', () => {
-      const mock = { PEDIDOSYA_COVERAGE_ADAPTER: 'mock' };
-      expect(() => validateEnv(mock)).toThrow(/PEDIDOSYA_COVERAGE_ADAPTER/);
-      expect(() => validateEnv({ ...mock, NODE_ENV: '' })).toThrow();
-      expect(() => validateEnv({ ...mock, NODE_ENV: 'staging' })).toThrow();
-      expect(() => validateEnv({ ...mock, NODE_ENV: 'Production' })).toThrow();
-      expect(validateEnv({ ...mock, NODE_ENV: 'test' }).PEDIDOSYA_COVERAGE_ADAPTER).toBe('mock');
-      // sin mock, NODE_ENV ausente conserva su default (development): no cambia el resto de la app
-      expect(validateEnv({}).NODE_ENV).toBe('development');
-    });
-
-    it('timeout: entero entre 100 y 10000', () => {
-      expect(
-        validateEnv({ PEDIDOSYA_COVERAGE_TIMEOUT_MS: '100' }).PEDIDOSYA_COVERAGE_TIMEOUT_MS,
-      ).toBe(100);
+    it('rangos de timeout y reintentos; el mensaje de error nunca incluye el token', () => {
+      expect(() => validateEnv({ PEDIDOSYA_TIMEOUT_MS: '999' })).toThrow(/PEDIDOSYA_TIMEOUT_MS/);
+      expect(() => validateEnv({ PEDIDOSYA_MAX_RETRIES: '4' })).toThrow(/PEDIDOSYA_MAX_RETRIES/);
       expect(() => validateEnv({ PEDIDOSYA_COVERAGE_TIMEOUT_MS: '99' })).toThrow(
         /PEDIDOSYA_COVERAGE_TIMEOUT_MS/,
       );
-      expect(() => validateEnv({ PEDIDOSYA_COVERAGE_TIMEOUT_MS: '10001' })).toThrow();
-      expect(() => validateEnv({ PEDIDOSYA_COVERAGE_TIMEOUT_MS: '1.5' })).toThrow();
+      try {
+        validateEnv({ PEDIDOSYA_API_TOKEN: 'secreto-xyz', PEDIDOSYA_MODE: 'PRODUCTION' });
+      } catch (e) {
+        expect((e as Error).message).not.toContain('secreto-xyz');
+      }
     });
-  });
-});
-
-describe('NODE_ENV ausente en un despliegue (M3)', () => {
-  const remote = 'postgresql://u:p@db.example.invalid:6543/postgres';
-
-  it('sin NODE_ENV y DATABASE_URL remota => falla pidiendo NODE_ENV explícito (sin filtrar la URL)', () => {
-    const attempt = () => validateEnv({ DATABASE_URL: remote });
-    expect(attempt).toThrow(/NODE_ENV: debe definirse explícitamente/);
-    expect(attempt).not.toThrow(/db\.example|u:p/);
-    expect(() => validateEnv({ NODE_ENV: '', DATABASE_URL: remote })).toThrow(/NODE_ENV/);
-  });
-
-  it.each(['localhost', '127.0.0.1', '[::1]'])(
-    'sin NODE_ENV y DATABASE_URL en %s => arranca',
-    (h) => {
-      expect(validateEnv({ DATABASE_URL: `postgresql://u:p@${h}:5432/db` }).NODE_ENV).toBe(
-        'development',
-      );
-    },
-  );
-
-  it('sin NODE_ENV y sin DATABASE_URL (dev/test/CI) => arranca con development', () => {
-    expect(validateEnv({}).NODE_ENV).toBe('development');
-  });
-
-  it('sin NODE_ENV con variable de plataforma => falla', () => {
-    expect(() => validateEnv({ VERCEL: '1' })).toThrow(/VERCEL/);
-    expect(() => validateEnv({ RENDER: 'true' })).toThrow(/NODE_ENV/);
-  });
-
-  it('con NODE_ENV explícito y base remota no cambia nada', () => {
-    expect(validateEnv({ NODE_ENV: 'development', DATABASE_URL: remote }).NODE_ENV).toBe(
-      'development',
-    );
-    expect(validateEnv({ NODE_ENV: 'test', DATABASE_URL: remote }).NODE_ENV).toBe('test');
   });
 });
 

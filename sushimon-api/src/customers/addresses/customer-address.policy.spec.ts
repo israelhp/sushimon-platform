@@ -65,7 +65,56 @@ describe('normalizeAddressFields', () => {
     if (!solo.ok) expect(solo.violations[0]?.code).toBe('COORDINATES_PAIR');
     expect(normalizeAddressFields({ latitude: null, longitude: null })).toEqual({
       ok: true,
-      value: { latitude: null, longitude: null },
+      value: { latitude: null, longitude: null, locationSource: null },
+    });
+  });
+
+  describe('coordenadas en Guatemala y origen del punto (0027)', () => {
+    const base = { latitude: 14.5948, longitude: -90.5126 };
+
+    it('acepta un punto de Guatemala con origen GPS, MAP o MANUAL', () => {
+      for (const src of ['GPS', 'MAP', 'MANUAL']) {
+        const r = normalizeAddressFields({ ...base, locationSource: src });
+        expect(r.ok, src).toBe(true);
+        if (r.ok) expect(r.value.locationSource).toBe(src);
+      }
+    });
+
+    it('rechaza puntos fuera de Guatemala (COORDINATES_OUTSIDE_GUATEMALA)', () => {
+      for (const [latitude, longitude] of [
+        [-34.9143, -56.1814],
+        [19.4326, -99.1332],
+        [14.5948, 90.5126],
+      ] as const) {
+        const r = normalizeAddressFields({ latitude, longitude });
+        expect(r.ok).toBe(false);
+        if (!r.ok)
+          expect(r.violations.map((v) => v.code)).toContain('COORDINATES_OUTSIDE_GUATEMALA');
+      }
+    });
+
+    it('rechaza un origen desconocido y un origen sin coordenadas', () => {
+      const bad = normalizeAddressFields({ ...base, locationSource: 'GEOCODE' });
+      expect(bad.ok).toBe(false);
+      if (!bad.ok) expect(bad.violations[0]?.code).toBe('LOCATION_SOURCE_INVALID');
+      for (const input of [
+        { locationSource: 'GPS' },
+        { latitude: null, longitude: null, locationSource: 'MAP' },
+      ]) {
+        const r = normalizeAddressFields(input);
+        expect(r.ok).toBe(false);
+        if (!r.ok) expect(r.violations[0]?.code).toBe('LOCATION_SOURCE_WITHOUT_COORDINATES');
+      }
+    });
+
+    it('sin origen con coordenadas es válido (origen desconocido); null borra el origen', () => {
+      const r = normalizeAddressFields(base);
+      expect(r.ok).toBe(true);
+      if (r.ok) expect(r.value.locationSource).toBeUndefined();
+      expect(normalizeAddressFields({ ...base, locationSource: null })).toEqual({
+        ok: true,
+        value: { latitude: 14.5948, longitude: -90.5126, locationSource: null },
+      });
     });
   });
 

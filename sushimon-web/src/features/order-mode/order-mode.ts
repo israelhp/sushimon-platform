@@ -1,4 +1,5 @@
 import type { OrderAddress } from '@/lib/data-access/models';
+import { parseLocationValue, type LocationValue } from '@/features/location/geo';
 
 /**
  * Modo de pedido del cliente (preferencia en localStorage `monsushi-order-mode-v1`): dirección o zona de entrega y
@@ -18,6 +19,8 @@ export interface OrderMode {
   branchId: string | null;
   /** Dirección a domicilio (al menos departamento/municipio/zona para cotizar). */
   address: OrderAddress | null;
+  /** Punto de entrega confirmado en el mapa (opcional; nunca bloquea el pedido). Solo preferencia del dispositivo. */
+  location?: LocationValue | null;
 }
 
 export const DEFAULT_ORDER_MODE: OrderMode = {
@@ -45,10 +48,12 @@ export function parseOrderMode(raw: string | null): OrderMode {
             references: typeof a.references === 'string' ? a.references : '',
           }
         : null;
+    const location = parseLocationValue(v.location);
     return {
       type: 'delivery',
       branchId: typeof v.branchId === 'string' ? v.branchId : null,
       address,
+      ...(location ? { location } : {}),
     };
   } catch {
     return DEFAULT_ORDER_MODE;

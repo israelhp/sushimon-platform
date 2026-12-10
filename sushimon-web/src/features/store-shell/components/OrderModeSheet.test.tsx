@@ -109,6 +109,16 @@ describe('OrderModeSheet (solo a domicilio e inmediato, ADR-0036)', () => {
     expect(within(dialog).getByTestId('coverage-fee')).toHaveTextContent('Q15.00');
     expect(within(dialog).queryByText(/Tiempo estimado de entrega/)).not.toBeInTheDocument();
 
+    // Sin punto de entrega no se continúa.
+    await user.click(within(dialog).getByRole('button', { name: 'Ver el menú' }));
+    expect(await within(dialog).findByText(/Marca el punto de entrega/)).toBeInTheDocument();
+    expect(push).not.toHaveBeenCalled();
+    await user.click(within(dialog).getByRole('button', { name: /ubicación/i }));
+    await user.click(within(dialog).getByText('Escribir coordenadas'));
+    await user.type(within(dialog).getByLabelText('Latitud'), '14.6349');
+    await user.type(within(dialog).getByLabelText('Longitud'), '-90.5069');
+    await user.click(within(dialog).getByRole('button', { name: 'Usar estas coordenadas' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Confirmar ubicación' }));
     await user.click(within(dialog).getByRole('button', { name: 'Ver el menú' }));
     expect(view.api().mode.mode).toEqual({
       type: 'delivery',
@@ -120,9 +130,16 @@ describe('OrderModeSheet (solo a domicilio e inmediato, ADR-0036)', () => {
         line: '6a avenida 10-50',
         references: '',
       },
+      location: { latitude: 14.6349, longitude: -90.5069, source: 'MANUAL' },
     });
     expect(push).toHaveBeenCalledWith('/menu');
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  it('ofrece elegir el punto de entrega en el mapa al iniciar el pedido (sin cargar el mapa hasta pedirlo)', async () => {
+    const { dialog } = await openSheet();
+    expect(within(dialog).getByRole('button', { name: /ubicación/i })).toBeInTheDocument();
+    expect(within(dialog).queryByRole('group', { name: /mapa/i })).not.toBeInTheDocument();
   });
 
   it('un departamento sin municipios cargados avisa y no permite continuar', async () => {

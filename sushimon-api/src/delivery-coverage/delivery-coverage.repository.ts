@@ -67,6 +67,9 @@ export interface CoverageContext {
   branchActive: boolean | null;
   municipalityExists: boolean;
   settings: DeliverySettingsValues;
+  /** Coordenadas de la sucursal (origen de la consulta al proveedor); `null` = sin registrar. */
+  branchLatitude: number | null;
+  branchLongitude: number | null;
 }
 
 const ZONE_SELECT = {
@@ -298,6 +301,8 @@ export class DeliveryCoverageRepository {
         municipality_exists: boolean;
         own_enabled: boolean | null;
         pedidosya_enabled: boolean | null;
+        branch_latitude: string | null;
+        branch_longitude: string | null;
       }[]
     >`
       SELECT
@@ -306,7 +311,9 @@ export class DeliveryCoverageRepository {
         (SELECT s.own_delivery_zones_enabled FROM app.branch_delivery_settings s
           WHERE s.branch_id = ${branchId}::uuid) AS own_enabled,
         (SELECT s.pedidosya_enabled FROM app.branch_delivery_settings s
-          WHERE s.branch_id = ${branchId}::uuid) AS pedidosya_enabled`;
+          WHERE s.branch_id = ${branchId}::uuid) AS pedidosya_enabled,
+        (SELECT b.latitude::text FROM app.branches b WHERE b.id = ${branchId}::uuid) AS branch_latitude,
+        (SELECT b.longitude::text FROM app.branches b WHERE b.id = ${branchId}::uuid) AS branch_longitude`;
     const r = rows[0];
     return {
       branchActive: r?.branch_active ?? null,
@@ -316,6 +323,8 @@ export class DeliveryCoverageRepository {
           r?.own_enabled ?? DEFAULT_DELIVERY_SETTINGS.ownDeliveryZonesEnabled,
         pedidosyaEnabled: r?.pedidosya_enabled ?? DEFAULT_DELIVERY_SETTINGS.pedidosyaEnabled,
       },
+      branchLatitude: r?.branch_latitude == null ? null : Number(r.branch_latitude),
+      branchLongitude: r?.branch_longitude == null ? null : Number(r.branch_longitude),
     };
   }
 

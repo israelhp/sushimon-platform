@@ -1,5 +1,6 @@
 import { HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
 import { codedException } from '../common/errors/coded-exception.js';
+import { coordinateIssues, roundCoordinate } from '../common/geo/coordinates.js';
 import { deriveEligibility } from './coverage-policy.js';
 import {
   COVERAGE_REASONS,
@@ -13,6 +14,7 @@ import {
   COURIER_COVERAGE_PORT,
   type CourierCoveragePort,
   type CourierCoverageResult,
+  type GeoPoint,
 } from './courier-coverage.port.js';
 import { COVERAGE_TIMEOUT_MS } from './coverage-config.js';
 import { DeliveryCoverageRepository, type CoverageTx } from './delivery-coverage.repository.js';
@@ -26,6 +28,11 @@ export interface DeliveryCoverageInput {
   branchId: string;
   municipalityId: string;
   zone?: string | null;
+  /**
+   * Punto de entrega YA confirmado (con ambas coordenadas). Solo con él se consulta la cobertura de PedidosYa; F19/F20 hoy
+   * no lo envían y PedidosYa queda `UNKNOWN`. Un cambio de punto o de sucursal es OTRA consulta (nada se reutiliza).
+   */
+  destination?: { latitude: number | null; longitude: number | null } | null;
   tx?: CoverageTx;
 }
 
@@ -46,6 +53,26 @@ function withDeadline<T>(promise: Promise<T>, ms: number): Promise<T> {
   return Promise.race([promise, deadline]).finally(() => clearTimeout(timer));
 }
 
+/** Valida el punto de entrega (par, rango y Guatemala). `null` = sin punto. Lanza 400 `COORDINATES_INVALID`. */
+function validateDestination(
+  raw: { latitude: number | null; longitude: number | null } | null | undefined,
+): GeoPoint | null {
+  if (!raw || (raw.latitude === null && raw.longitude === null)) return null;
+  const issues = coordinateIssues(raw.latitude, raw.longitude);
+  if (issues.length > 0) {
+    throw codedException(
+      HttpStatus.BAD_REQUEST,
+      'COORDINATES_INVALID',
+      'Las coordenadas de entrega no son válidas',
+      issues.map((code) => ({ path: 'coordinates', code, message: code })),
+    );
+  }
+  return {
+    latitude: roundCoordinate(raw.latitude as number),
+    longitude: roundCoordinate(raw.longitude as number),
+  };
+}
+
 /**
  * ALGORITMO ÚNICO de cobertura (D16/D18/D19/D20). El endpoint público y F19/F20 llaman a `check`; nadie lo
  * reimplementa. No depende de horarios (F08). Presupuesto: 1 consulta de contexto + 1 de zonas (solo si `OWN` está
@@ -64,6 +91,7 @@ export class DeliveryCoverageService implements DeliveryCoveragePort {
 
   async check(input: DeliveryCoverageInput): Promise<DeliveryCoverageResult> {
     const { label: zone } = normalizeZone(input.zone);
+    const destination = validateDestination(input.destination);
     const context = await this.repo.loadCoverageContext(
       input.branchId,
       input.municipalityId,
@@ -104,7 +132,16 @@ export class DeliveryCoverageService implements DeliveryCoveragePort {
         ...(input.tx ? { tx: input.tx } : {}),
       }),
       this.pedidosya(
-        { branchId: input.branchId, municipalityId: input.municipalityId, zone },
+        {
+          branchId: input.branchId,
+          municipalityId: input.municipalityId,
+          zone,
+          origin:
+            context.branchLatitude !== null && context.branchLongitude !== null
+              ? { latitude: context.branchLatitude, longitude: context.branchLongitude }
+              : null,
+          destination,
+        },
         pedidosyaEnabled,
       ),
     ]);
@@ -130,7 +167,13 @@ export class DeliveryCoverageService implements DeliveryCoveragePort {
 
   /** PedidosYa deshabilitado => no se consulta. Timeout/excepción/respuesta inválida => `UNKNOWN` con motivo. */
   private async pedidosya(
-    request: { branchId: string; municipalityId: string; zone: string | null },
+    request: {
+      branchId: string;
+      municipalityId: string;
+      zone: string | null;
+      origin: GeoPoint | null;
+      destination: GeoPoint | null;
+    },
     enabled: boolean,
   ): Promise<PedidosYaCoverageView> {
     const base = {

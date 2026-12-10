@@ -599,6 +599,70 @@
     "selectionHint": "Elegí departamento, municipio y zona para comprobar la cobertura.",
     "loadingLocations": "Cargando departamentos y municipios"
   },
+  "locationPicker": {
+    "title": "Ubicación de entrega",
+    "help": "Mueve el mapa para dejar el pin justo en la entrada donde recibirás tu pedido.",
+    "required": "Marca en el mapa el punto exacto de entrega (obligatorio).",
+    "requiredError": "Marca el punto de entrega en el mapa, con tu ubicación actual o con coordenadas para continuar.",
+    "purpose": "Con la ubicación en el mapa podemos verificar si PedidosYa llega a tu dirección.",
+    "useGps": "Usar mi ubicación actual",
+    "locating": "Buscando tu ubicación…",
+    "gps": {
+      "ok": "Encontramos tu ubicación. Ajusta el pin si hace falta.",
+      "imprecise": "Tu ubicación es poco precisa (±{m} m). Mueve el mapa para ajustar el pin.",
+      "denied": "No diste permiso de ubicación. Puedes mover el mapa o escribir las coordenadas.",
+      "unavailable": "No pudimos obtener tu ubicación ahora. Mueve el mapa o escribe las coordenadas.",
+      "timeout": "Tardamos demasiado en obtener tu ubicación. Inténtalo de nuevo o mueve el mapa.",
+      "outside": "Tu ubicación parece estar fuera de Guatemala. Mueve el mapa al punto de entrega.",
+      "unsupported": "Tu navegador no permite obtener la ubicación. Mueve el mapa o escribe las coordenadas."
+    },
+    "map": {
+      "label": "Mapa para elegir la ubicación de entrega",
+      "loading": "Cargando mapa…",
+      "failed": "No se pudo cargar el mapa. Puedes usar tu ubicación actual, una dirección guardada o escribir las coordenadas.",
+      "unconfigured": "El mapa no está disponible en este momento. Puedes usar tu ubicación actual o escribir las coordenadas.",
+      "retry": "Reintentar mapa",
+      "pinHint": "El pin marca el punto de entrega."
+    },
+    "coords": "Coordenadas: {point}",
+    "source": {
+      "GPS": "GPS",
+      "MAP": "Mapa",
+      "MANUAL": "Manual"
+    },
+    "none": "Aún no has elegido un punto.",
+    "manual": {
+      "title": "Escribir coordenadas",
+      "latitude": "Latitud",
+      "longitude": "Longitud",
+      "apply": "Usar estas coordenadas",
+      "errors": {
+        "required": "Escribe latitud y longitud.",
+        "invalid": "Usa solo números, por ejemplo 14.6349 y -90.5069.",
+        "outside": "Las coordenadas deben estar dentro de Guatemala (revisa que no estén invertidas)."
+      }
+    },
+    "confirm": "Confirmar ubicación",
+    "cancel": "Cancelar",
+    "field": {
+      "add": "Marcar ubicación en el mapa",
+      "change": "Cambiar ubicación",
+      "remove": "Quitar",
+      "confirmed": "Ubicación confirmada"
+    },
+    "coverage": {
+      "checking": "Verificando si PedidosYa llega a este punto…",
+      "available": "PedidosYa puede entregar en este punto (modo de prueba).",
+      "unavailable": "PedidosYa no cubre este punto.",
+      "unknown": "No pudimos verificar la cobertura de PedidosYa ahora. Puedes continuar con tu pedido.",
+      "branchPoint": "La sucursal aún no tiene su ubicación registrada, así que no se puede verificar PedidosYa."
+    },
+    "branch": {
+      "pick": "Elegir en el mapa",
+      "hint": "Mueve el mapa hasta la puerta de la sucursal y confirma."
+    },
+    "saveFailed": "No pudimos guardar la ubicación en tu dirección guardada. Se usará solo en este pedido."
+  },
   "payment": {
     "title": "Pago",
     "cash": "Efectivo",

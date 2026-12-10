@@ -38,7 +38,10 @@ export const MUN_MISSING = 'e0000000-0000-4000-8000-0000000000ff';
  * `test/delivery-coverage.int-spec.ts`.
  */
 export class FakeCoverageRepo {
-  branches = new Map<string, { id: string; active: boolean }>();
+  branches = new Map<
+    string,
+    { id: string; active: boolean; latitude?: number | null; longitude?: number | null }
+  >();
   municipalities = new Map<
     string,
     { id: string; name: string; departmentId: string; departmentName: string }
@@ -62,6 +65,13 @@ export class FakeCoverageRepo {
 
   addBranch(id: string, active = true): this {
     this.branches.set(id, { id, active });
+    return this;
+  }
+
+  /** Georreferencia la sucursal (origen de la consulta a PedidosYa). */
+  setBranchPoint(id: string, latitude: number | null, longitude: number | null): this {
+    const b = this.branches.get(id);
+    if (b) this.branches.set(id, { ...b, latitude, longitude });
     return this;
   }
 
@@ -279,6 +289,8 @@ export class FakeCoverageRepo {
           s?.ownDeliveryZonesEnabled ?? DEFAULT_DELIVERY_SETTINGS.ownDeliveryZonesEnabled,
         pedidosyaEnabled: s?.pedidosyaEnabled ?? DEFAULT_DELIVERY_SETTINGS.pedidosyaEnabled,
       },
+      branchLatitude: this.branches.get(branchId)?.latitude ?? null,
+      branchLongitude: this.branches.get(branchId)?.longitude ?? null,
     });
   }
 

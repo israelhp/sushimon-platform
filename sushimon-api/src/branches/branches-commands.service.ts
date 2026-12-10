@@ -9,6 +9,7 @@ import {
   normalizeStatus,
   normalizeUpdate,
   assertCoordinatePair,
+  assertCoordinatesInGuatemala,
   resultingCoordinates,
   type CreateBranchInput,
   type StatusInput,
@@ -78,6 +79,10 @@ export class BranchesCommandsService {
       const current = await this.requireBranch(tx, id);
       const { latitude, longitude } = resultingCoordinates(current, patch);
       assertCoordinatePair(latitude, longitude);
+      // Solo si el cambio toca las coordenadas: no se bloquea editar otros campos de una sucursal antigua.
+      if (patch.latitude !== undefined || patch.longitude !== undefined) {
+        assertCoordinatesInGuatemala(latitude, longitude);
+      }
       const diff = diffBranch(current, patch);
       if (!diff) return current; // sin cambios reales: ni escritura ni auditoría
       const updated = await this.repo.update(tx, id, diff.changes);

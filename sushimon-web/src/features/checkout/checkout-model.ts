@@ -14,6 +14,8 @@ export interface ContactForm {
   email: string;
 }
 
+import { parseLocationValue, type LocationValue } from '@/features/location/geo';
+
 export interface AddressForm {
   department: string;
   municipality: string;
@@ -35,6 +37,11 @@ export interface CheckoutDraft {
   deliveryBranchId: string | null;
   /** La estimación de envío se pide solo desde el paso Envío (y se invalida al cambiar dirección/sucursal). */
   quoteWanted: boolean;
+  /**
+   * Punto de entrega YA confirmado por el cliente (GPS, mapa o coordenadas). Con dirección guardada es el de esa dirección.
+   * Cambiarlo invalida la cotización: PedidosYa se consulta de nuevo solo con el punto confirmado.
+   */
+  location: LocationValue | null;
 }
 
 export const EMPTY_CONTACT: ContactForm = { name: '', phone: '', email: '' };
@@ -70,6 +77,7 @@ export function initialDraft(demo: boolean): CheckoutDraft {
     notes: '',
     deliveryBranchId: null,
     quoteWanted: false,
+    location: null,
   };
 }
 
@@ -79,7 +87,13 @@ export type CheckoutAction =
   | { type: 'hydrate'; draft: CheckoutDraft }
   | { type: 'contact'; patch: Partial<ContactForm> }
   | { type: 'address'; patch: Partial<AddressForm>; addressId?: string }
-  | { type: 'fill-address'; address: AddressForm; addressId: string }
+  | {
+      type: 'fill-address';
+      address: AddressForm;
+      addressId: string;
+      location?: LocationValue | null;
+    }
+  | { type: 'location'; location: LocationValue | null }
   | { type: 'notes'; notes: string }
   | { type: 'delivery-branch'; branchId: string | null }
   | { type: 'goto'; step: CheckoutStep; showErrors?: boolean }
@@ -106,7 +120,10 @@ export function checkoutReducer(state: CheckoutDraft, action: CheckoutAction): C
         addressId: action.addressId,
         deliveryBranchId: null,
         quoteWanted: false,
+        location: action.location ?? null,
       };
+    case 'location':
+      return { ...state, location: action.location, quoteWanted: false };
     case 'notes':
       return { ...state, notes: action.notes };
     case 'delivery-branch':
@@ -235,6 +252,7 @@ export function parseDraft(raw: string | null, fallback: CheckoutDraft): Checkou
       notes: str(v.notes).slice(0, 300),
       deliveryBranchId: typeof v.deliveryBranchId === 'string' ? v.deliveryBranchId : null,
       quoteWanted: step === 3,
+      location: parseLocationValue(v.location),
     };
   } catch {
     return null;

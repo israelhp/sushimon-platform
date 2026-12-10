@@ -31,7 +31,8 @@ export class PublicDeliveryCoverageController {
   @ApiOkResponse({ type: DeliveryCoverageCheckResponseDto })
   @ApiResponse({
     status: 400,
-    description: 'Forma inválida (UUID, zone, propiedades desconocidas)',
+    description:
+      'Forma inválida (UUID, zone, propiedades desconocidas) o `COORDINATES_INVALID` (par incompleto, rango o fuera de Guatemala)',
   })
   @ApiResponse({ status: 429, description: 'RATE_LIMITED' })
   @ApiResponse({ status: 422, description: 'BRANCH_NOT_AVAILABLE o MUNICIPALITY_NOT_FOUND' })
@@ -40,6 +41,7 @@ export class PublicDeliveryCoverageController {
       branchId: body.branchId,
       municipalityId: body.municipalityId,
       zone: body.zone ?? null,
+      destination: { latitude: body.latitude ?? null, longitude: body.longitude ?? null },
     });
   }
 }

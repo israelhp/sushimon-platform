@@ -17,6 +17,7 @@ import { requestIdMiddleware } from './common/request-id/request-id.middleware.j
 import { validateEnv, type Env } from './config/env.js';
 import { AuthModule } from './auth/auth.module.js';
 import { BranchScheduleModule } from './branch-schedule/branch-schedule.module.js';
+import { PedidosYaModule } from './pedidosya/pedidosya.module.js';
 import { DeliveryCoverageModule } from './delivery-coverage/delivery-coverage.module.js';
 import { LocationsModule } from './locations/locations.module.js';
 import { CategoriesModule } from './categories/categories.module.js';
@@ -93,6 +94,7 @@ import { HealthTokenGuard } from './health/health-token.guard.js';
     BranchScheduleModule,
     LocationsModule,
     DeliveryCoverageModule,
+    PedidosYaModule,
     StaffModule,
     RidersModule,
     DeliveriesModule,

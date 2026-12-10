@@ -376,6 +376,11 @@ export type Address = {
   line: string;
   references: string;
   createdAt: string;
+  /** Punto de entrega confirmado (0027). Ausente/`null` = sin coordenadas. */
+  latitude?: number | null;
+  longitude?: number | null;
+  /** GPS | MAP | MANUAL; `null` = sin dato. */
+  locationSource?: CustomerAddressResponse['locationSource'];
 };
 
 /** Forma interna de la dirección en el mock (sin predeterminada ni id de municipio). */
@@ -391,6 +396,10 @@ export type AddressInput = {
   zone: string;
   line: string;
   references?: string;
+  /** Con `latitude` y `longitude` (ambas o ninguna). `null` = borrar. */
+  latitude?: number | null;
+  longitude?: number | null;
+  locationSource?: CustomerAddressResponse['locationSource'];
 };
 export type Incident = S['Incident'];
 export type CreateIncidentRequest = S['CreateIncidentRequest'];

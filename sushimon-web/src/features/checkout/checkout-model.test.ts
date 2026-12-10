@@ -97,6 +97,32 @@ describe('reductor del checkout', () => {
     expect(s.step).toBe(2);
   });
 
+  it('el punto confirmado vive en el borrador y cambiarlo invalida la cotización', () => {
+    const point = { latitude: 14.6349, longitude: -90.5069, source: 'MAP' as const };
+    let s = checkoutReducer(initialDraft(false), { type: 'goto', step: 3 });
+    expect(s.quoteWanted).toBe(true);
+    expect(s.location).toBeNull();
+    s = checkoutReducer(s, { type: 'location', location: point });
+    expect(s.location).toEqual(point);
+    expect(s.quoteWanted).toBe(false);
+    s = checkoutReducer(s, { type: 'location', location: null });
+    expect(s.location).toBeNull();
+  });
+
+  it('elegir una dirección guardada trae SU punto (o ninguno); «otra dirección» lo limpia', () => {
+    const point = { latitude: 14.6, longitude: -90.5, source: 'GPS' as const };
+    const address = { ...EMPTY_ADDRESS, line: 'Calle 1-23' };
+    let s = checkoutReducer(initialDraft(false), {
+      type: 'fill-address',
+      address,
+      addressId: 'a1',
+      location: point,
+    });
+    expect(s.location).toEqual(point);
+    s = checkoutReducer(s, { type: 'fill-address', address, addressId: 'a2' });
+    expect(s.location).toBeNull();
+  });
+
   it('con la fuente real el formulario nace vacío (los datos demo son solo del mock)', () => {
     expect(initialDraft(false).contact).toEqual({ name: '', phone: '', email: '' });
     expect(initialDraft(true).contact).toEqual(DEMO_CONTACT);
@@ -114,6 +140,30 @@ describe('persistencia no sensible', () => {
     expect(
       parseDraft(JSON.stringify({ step: 4, payment: 'bank_transfer' }), initialDraft(true)),
     ).not.toHaveProperty('payment');
+  });
+
+  it('la ubicación se restaura solo si es un punto válido de Guatemala con origen conocido', () => {
+    const fallback = initialDraft(false);
+    const ok = { latitude: 14.6, longitude: -90.5, source: 'MANUAL', accuracyM: 12 };
+    expect(parseDraft(JSON.stringify({ step: 2, location: ok }), fallback)?.location).toEqual(ok);
+    expect(
+      parseDraft(serializeDraft({ ...fallback, location: { ...ok, source: 'MANUAL' } }), fallback)
+        ?.location,
+    ).toEqual(ok);
+    for (const bad of [
+      { latitude: -34.9, longitude: -56.2, source: 'MAP' },
+      { latitude: 14.6, longitude: -90.5, source: 'GEOCODE' },
+      { latitude: '14.6', longitude: -90.5, source: 'MAP' },
+      { latitude: 14.6, source: 'MAP' },
+      'texto',
+      null,
+    ]) {
+      expect(
+        parseDraft(JSON.stringify({ step: 2, location: bad }), fallback)?.location,
+        JSON.stringify(bad),
+      ).toBeNull();
+    }
+    expect(parseDraft(JSON.stringify({ step: 2 }), fallback)?.location).toBeNull();
   });
 
   it('descarta basura y valores fuera de rango', () => {

@@ -71,6 +71,8 @@ export interface ResolvedSavedAddress {
   referenceNote: string | null;
   latitude: number | null;
   longitude: number | null;
+  /** Origen de las coordenadas (0027): GPS | MAP | MANUAL; `null` = sin dato. */
+  locationSource: 'GPS' | 'MAP' | 'MANUAL' | null;
 }
 
 /** Lugar de entrega ya resuelto por la cotización (F20 lo copia al snapshot sin releer la BD). */
@@ -261,6 +263,7 @@ export class CheckoutQuoteService {
           referenceNote: address.referenceNote,
           latitude: address.latitude,
           longitude: address.longitude,
+          locationSource: address.locationSource,
         },
       );
     }

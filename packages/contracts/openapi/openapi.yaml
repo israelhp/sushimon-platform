@@ -9279,6 +9279,7 @@ components:
           referenceNote,
           latitude,
           longitude,
+          locationSource,
           isDefault,
           createdAt,
         ]
@@ -9302,6 +9303,13 @@ components:
         referenceNote: { type: string, nullable: true, maxLength: 200 }
         latitude: { type: number, nullable: true, minimum: -90, maximum: 90 }
         longitude: { type: number, nullable: true, minimum: -180, maximum: 180 }
+        locationSource:
+          type: string
+          nullable: true
+          enum: [GPS, MAP, MANUAL]
+          description: |
+            Cómo se obtuvo el punto: `GPS` (Geolocation del navegador), `MAP` (pin movido en el mapa y confirmado) o `MANUAL` (coordenadas escritas).
+            Solo con `latitude` y `longitude`. Un cambio de coordenadas sin indicar el origen lo deja en `null`. `null` = sin dato.
         isDefault: { type: boolean }
         createdAt: { type: string, format: date-time }
     CustomerAddressList:
@@ -9329,6 +9337,13 @@ components:
         referenceNote: { type: string, nullable: true, maxLength: 200 }
         latitude: { type: number, nullable: true, minimum: -90, maximum: 90 }
         longitude: { type: number, nullable: true, minimum: -180, maximum: 180 }
+        locationSource:
+          type: string
+          nullable: true
+          enum: [GPS, MAP, MANUAL]
+          description: |
+            Cómo se obtuvo el punto: `GPS` (Geolocation del navegador), `MAP` (pin movido en el mapa y confirmado) o `MANUAL` (coordenadas escritas).
+            Solo con `latitude` y `longitude`. Un cambio de coordenadas sin indicar el origen lo deja en `null`. `null` = sin dato.
         isDefault:
           type: boolean
           description: Si el cliente ya tiene una predeterminada, true la reemplaza. La primera dirección siempre queda predeterminada.
@@ -9348,6 +9363,13 @@ components:
         referenceNote: { type: string, nullable: true, maxLength: 200 }
         latitude: { type: number, nullable: true, minimum: -90, maximum: 90 }
         longitude: { type: number, nullable: true, minimum: -180, maximum: 180 }
+        locationSource:
+          type: string
+          nullable: true
+          enum: [GPS, MAP, MANUAL]
+          description: |
+            Cómo se obtuvo el punto: `GPS` (Geolocation del navegador), `MAP` (pin movido en el mapa y confirmado) o `MANUAL` (coordenadas escritas).
+            Solo con `latitude` y `longitude`. Un cambio de coordenadas sin indicar el origen lo deja en `null`. `null` = sin dato.
     Incident:
       x-status: draft
       type: object
@@ -9794,8 +9816,9 @@ components:
       description: |
         Estado de la integración del proveedor en este servidor. `BLOCKED_EXTERNAL`: sin documentación/credenciales
         (valor por defecto y el único posible en producción hoy). `MOCK`: adaptador simulado (solo desarrollo/pruebas).
-        `LIVE`: reservado para F29; F09 nunca lo produce. Los clientes deben tolerar valores futuros.
-      enum: [BLOCKED_EXTERNAL, MOCK, LIVE]
+        `TEST`: API real de PedidosYa en modalidad de PRUEBA (F29, ADR-0038; nunca se opera con producción). `LIVE`: reservado; hoy nunca se produce.
+        Los clientes deben tolerar valores futuros.
+      enum: [BLOCKED_EXTERNAL, MOCK, TEST, LIVE]
     CoverageReason:
       type: string
       description: Motivo estable de un estado no determinante. Los clientes deben tolerar valores futuros.
@@ -9807,6 +9830,8 @@ components:
         - INVALID_REQUEST
         - PROVIDER_UNDETERMINED
         - NO_ZONE_COVERAGE
+        - COORDINATES_REQUIRED
+        - BRANCH_COORDINATES_MISSING
     BranchDeliverySettings:
       type: object
       required:
@@ -9850,6 +9875,15 @@ components:
           nullable: true
           maxLength: 60
           description: Zona opcional (texto libre; se normaliza igual que `zoneLabel`). Sin zona solo puede aplicar la cobertura general del municipio.
+        latitude:
+          type: number
+          minimum: -90
+          maximum: 90
+          description: |
+            Punto de entrega YA confirmado por el cliente (con `longitude`; ambos o ninguno; dentro de Guatemala, si no => 400 `COORDINATES_INVALID`).
+            Solo con él se consulta la cobertura real de PedidosYa (modalidad TEST); sin él `providers.PEDIDOSYA` queda `UNKNOWN` con `reason = COORDINATES_REQUIRED`.
+            Otro punto u otra sucursal es otra consulta: el resultado anterior no se reutiliza.
+        longitude: { type: number, minimum: -180, maximum: 180 }
     PedidosYaCoverage:
       type: object
       required: [enabled, coverageStatus, integrationStatus, quoteStatus]
@@ -10585,6 +10619,16 @@ components:
       properties:
         addressLine: { type: string, minLength: 5, maxLength: 200 }
         referenceNote: { type: string, maxLength: 200 }
+        latitude:
+          type: number
+          minimum: -90
+          maximum: 90
+          description: Punto de entrega confirmado por el cliente (con `longitude`; ambos o ninguno; dentro de Guatemala, si no => 400). Se copia al snapshot del pedido.
+        longitude: { type: number, minimum: -180, maximum: 180 }
+        locationSource:
+          type: string
+          enum: [GPS, MAP, MANUAL]
+          description: Origen del punto. Solo con `latitude` y `longitude`. Con `customerAddressId` el punto y su origen se copian de la dirección guardada.
     OrderCreateRequest:
       type: object
       description: |

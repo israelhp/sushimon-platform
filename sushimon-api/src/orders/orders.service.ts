@@ -390,8 +390,10 @@ export class OrdersService {
       zone: place.zone,
       addressLine: text.addressLine,
       referenceNote: text.referenceNote,
-      latitude: saved?.latitude ?? null,
-      longitude: saved?.longitude ?? null,
+      // Dirección guardada: copia sus coordenadas y origen; dirección nueva: las que el cliente confirmó (ya validadas).
+      latitude: saved ? saved.latitude : (input.address?.latitude ?? null),
+      longitude: saved ? saved.longitude : (input.address?.longitude ?? null),
+      locationSource: saved ? saved.locationSource : (input.address?.locationSource ?? null),
     };
 
     return {

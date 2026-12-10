@@ -11,10 +11,20 @@ export const COURIER_COVERAGE_PORT = Symbol('COURIER_COVERAGE_PORT');
  * Entrada deliberadamente MÍNIMA y neutral: F29 la ampliará de forma aditiva cuando exista documentación del
  * proveedor (coordenadas, etc.). No se asume nada de PedidosYa.
  */
+/** Punto geográfico ya validado (rango y Guatemala). */
+export interface GeoPoint {
+  latitude: number;
+  longitude: number;
+}
+
 export interface CourierCoverageRequest {
   branchId: string;
   municipalityId: string;
   zone?: string | null;
+  /** Sucursal que despacha. Sin él el proveedor no puede verificar cobertura. */
+  origin?: GeoPoint | null;
+  /** Punto de entrega confirmado por el cliente. Sin él no se consulta al proveedor. */
+  destination?: GeoPoint | null;
 }
 
 export interface CourierCoverageResult {

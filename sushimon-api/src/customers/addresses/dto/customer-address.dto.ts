@@ -2,6 +2,7 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   IsBoolean,
   IsNumber,
+  IsIn,
   IsOptional,
   IsString,
   IsUUID,
@@ -52,6 +53,18 @@ export class CreateCustomerAddressDto {
   @ValidateIf((o: { longitude?: unknown }) => o.longitude !== null)
   @IsNumber({}, { message: 'longitude: debe ser número o null' })
   longitude?: number | null;
+
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    enum: ['GPS', 'MAP', 'MANUAL'],
+    description:
+      'Cómo se obtuvo el punto: GPS (Geolocation del navegador), MAP (pin movido en el mapa) o MANUAL (escrito a mano). Solo con coordenadas.',
+  })
+  @IsOptional()
+  @ValidateIf((o: { locationSource?: unknown }) => o.locationSource !== null)
+  @IsIn(['GPS', 'MAP', 'MANUAL'], { message: 'locationSource: debe ser GPS, MAP o MANUAL' })
+  locationSource?: 'GPS' | 'MAP' | 'MANUAL' | null;
 
   @ApiPropertyOptional({
     type: Boolean,
@@ -105,6 +118,18 @@ export class UpdateCustomerAddressDto {
   @ValidateIf((o: { longitude?: unknown }) => o.longitude !== null)
   @IsNumber({}, { message: 'longitude: debe ser número o null' })
   longitude?: number | null;
+
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    enum: ['GPS', 'MAP', 'MANUAL'],
+    description:
+      'Cómo se obtuvo el punto: GPS (Geolocation del navegador), MAP (pin movido en el mapa) o MANUAL (escrito a mano). Solo con coordenadas.',
+  })
+  @IsOptional()
+  @ValidateIf((o: { locationSource?: unknown }) => o.locationSource !== null)
+  @IsIn(['GPS', 'MAP', 'MANUAL'], { message: 'locationSource: debe ser GPS, MAP o MANUAL' })
+  locationSource?: 'GPS' | 'MAP' | 'MANUAL' | null;
 }
 
 /** Referencia de catálogo (departamento o municipio), solo lectura. */
@@ -144,6 +169,14 @@ export class CustomerAddressDto {
 
   @ApiProperty({ type: Number, nullable: true })
   longitude!: number | null;
+
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    enum: ['GPS', 'MAP', 'MANUAL'],
+    description: 'Origen de las coordenadas; null = sin dato (anterior a 0027 o sin coordenadas).',
+  })
+  locationSource!: 'GPS' | 'MAP' | 'MANUAL' | null;
 
   @ApiProperty({ type: Boolean })
   isDefault!: boolean;

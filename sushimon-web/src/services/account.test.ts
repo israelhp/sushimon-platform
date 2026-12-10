@@ -34,6 +34,7 @@ describe('zona de la dirección (F05): «N» de la UI ↔ «Zona N» de la API',
       referenceNote: null,
       latitude: null,
       longitude: null,
+      locationSource: null,
       isDefault: true,
       createdAt: '2026-01-01T00:00:00.000Z',
     };
@@ -50,5 +51,43 @@ describe('zona de la dirección (F05): «N» de la UI ↔ «Zona N» de la API',
     expect(toUpdateRequest(input)['zone']).toBe('Zona 12');
     expect(toUpdateRequest({ zone: '' })['zone']).toBeNull();
     expect(toUpdateRequest({ line: 'otra' })).not.toHaveProperty('zone');
+  });
+});
+
+describe('coordenadas de la dirección (0027)', () => {
+  const base = {
+    label: 'home' as const,
+    municipalityId: 'm1',
+    department: 'Guatemala',
+    municipality: 'Guatemala',
+    zone: '10',
+    line: '6a avenida 12-34',
+  };
+
+  it('creación: con punto envía latitud, longitud y origen; sin punto no envía nada', () => {
+    expect(
+      toCreateRequest({ ...base, latitude: 14.6349, longitude: -90.5069, locationSource: 'MAP' }),
+    ).toMatchObject({ latitude: 14.6349, longitude: -90.5069, locationSource: 'MAP' });
+    const none = toCreateRequest(base);
+    expect(none).not.toHaveProperty('latitude');
+    expect(none).not.toHaveProperty('locationSource');
+  });
+
+  it('edición: null borra el punto y su origen; ausente no los toca', () => {
+    expect(toUpdateRequest({ latitude: null, longitude: null })).toMatchObject({
+      latitude: null,
+      longitude: null,
+      locationSource: null,
+    });
+    expect(toUpdateRequest({ line: 'otra calle 1-23' })).not.toHaveProperty('latitude');
+    expect(
+      toUpdateRequest({ latitude: 14.6, longitude: -90.5, locationSource: 'GPS' }),
+    ).toMatchObject({ latitude: 14.6, longitude: -90.5, locationSource: 'GPS' });
+  });
+
+  it('un punto sin origen conocido no inventa uno', () => {
+    expect(toCreateRequest({ ...base, latitude: 14.6, longitude: -90.5 })).not.toHaveProperty(
+      'locationSource',
+    );
   });
 });

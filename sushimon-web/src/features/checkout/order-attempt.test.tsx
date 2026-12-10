@@ -166,3 +166,47 @@ describe('buildOrderRequest · sin importes', () => {
     expect(body.contact).toEqual({ fullName: 'Ana López', phone: '5555-1234' });
   });
 });
+
+describe('punto de entrega confirmado en el pedido (0027)', () => {
+  const withPoint = (source: 'GPS' | 'MAP' | 'MANUAL' = 'MAP', latitude = 14.6349) =>
+    intent({
+      deliveryAddress: {
+        addressLine: '6a avenida 10-50',
+        referenceNote: '',
+        location: { latitude, longitude: -90.5069, source, accuracyM: 12 },
+      },
+    });
+
+  it('el cuerpo lleva latitud, longitud y origen, y NUNCA la precisión del GPS', () => {
+    const body = buildOrderRequest(withPoint('GPS'), 't');
+    expect(body.deliveryAddress).toEqual({
+      addressLine: '6a avenida 10-50',
+      latitude: 14.6349,
+      longitude: -90.5069,
+      locationSource: 'GPS',
+    });
+    expect(JSON.stringify(body)).not.toContain('accuracy');
+  });
+
+  it('sin punto confirmado no se envían coordenadas (el pedido sigue siendo válido)', () => {
+    const body = buildOrderRequest(
+      intent({
+        deliveryAddress: { addressLine: '6a avenida 10-50', referenceNote: '', location: null },
+      }),
+      't',
+    );
+    expect(body.deliveryAddress).toEqual({ addressLine: '6a avenida 10-50' });
+  });
+
+  it('cambiar el punto, o su origen, cambia la huella (otra intención => otra clave de idempotencia)', () => {
+    const base = intentFingerprint(withPoint());
+    expect(intentFingerprint(withPoint())).toBe(base);
+    expect(intentFingerprint(withPoint('MAP', 14.6))).not.toBe(base);
+    expect(intentFingerprint(withPoint('GPS'))).not.toBe(base);
+    expect(
+      intentFingerprint(
+        intent({ deliveryAddress: { addressLine: '6a avenida 10-50', referenceNote: '' } }),
+      ),
+    ).not.toBe(base);
+  });
+});

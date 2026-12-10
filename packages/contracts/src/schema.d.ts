@@ -3651,6 +3651,12 @@ export interface components {
             referenceNote: string | null;
             latitude: number | null;
             longitude: number | null;
+            /**
+             * @description Cómo se obtuvo el punto: `GPS` (Geolocation del navegador), `MAP` (pin movido en el mapa y confirmado) o `MANUAL` (coordenadas escritas).
+             *     Solo con `latitude` y `longitude`. Un cambio de coordenadas sin indicar el origen lo deja en `null`. `null` = sin dato.
+             * @enum {string|null}
+             */
+            locationSource: "GPS" | "MAP" | "MANUAL" | null;
             isDefault: boolean;
             /** Format: date-time */
             createdAt: string;
@@ -3669,6 +3675,12 @@ export interface components {
             referenceNote?: string | null;
             latitude?: number | null;
             longitude?: number | null;
+            /**
+             * @description Cómo se obtuvo el punto: `GPS` (Geolocation del navegador), `MAP` (pin movido en el mapa y confirmado) o `MANUAL` (coordenadas escritas).
+             *     Solo con `latitude` y `longitude`. Un cambio de coordenadas sin indicar el origen lo deja en `null`. `null` = sin dato.
+             * @enum {string|null}
+             */
+            locationSource?: "GPS" | "MAP" | "MANUAL" | null;
             /** @description Si el cliente ya tiene una predeterminada, true la reemplaza. La primera dirección siempre queda predeterminada. */
             isDefault?: boolean;
         };
@@ -3683,6 +3695,12 @@ export interface components {
             referenceNote?: string | null;
             latitude?: number | null;
             longitude?: number | null;
+            /**
+             * @description Cómo se obtuvo el punto: `GPS` (Geolocation del navegador), `MAP` (pin movido en el mapa y confirmado) o `MANUAL` (coordenadas escritas).
+             *     Solo con `latitude` y `longitude`. Un cambio de coordenadas sin indicar el origen lo deja en `null`. `null` = sin dato.
+             * @enum {string|null}
+             */
+            locationSource?: "GPS" | "MAP" | "MANUAL" | null;
         };
         Incident: {
             /** @example INC-1042 */
@@ -3984,15 +4002,16 @@ export interface components {
         /**
          * @description Estado de la integración del proveedor en este servidor. `BLOCKED_EXTERNAL`: sin documentación/credenciales
          *     (valor por defecto y el único posible en producción hoy). `MOCK`: adaptador simulado (solo desarrollo/pruebas).
-         *     `LIVE`: reservado para F29; F09 nunca lo produce. Los clientes deben tolerar valores futuros.
+         *     `TEST`: API real de PedidosYa en modalidad de PRUEBA (F29, ADR-0038; nunca se opera con producción). `LIVE`: reservado; hoy nunca se produce.
+         *     Los clientes deben tolerar valores futuros.
          * @enum {string}
          */
-        ProviderIntegrationStatus: "BLOCKED_EXTERNAL" | "MOCK" | "LIVE";
+        ProviderIntegrationStatus: "BLOCKED_EXTERNAL" | "MOCK" | "TEST" | "LIVE";
         /**
          * @description Motivo estable de un estado no determinante. Los clientes deben tolerar valores futuros.
          * @enum {string}
          */
-        CoverageReason: "PROVIDER_DISABLED" | "INTEGRATION_NOT_CONFIGURED" | "PROVIDER_TIMEOUT" | "PROVIDER_ERROR" | "INVALID_REQUEST" | "PROVIDER_UNDETERMINED" | "NO_ZONE_COVERAGE";
+        CoverageReason: "PROVIDER_DISABLED" | "INTEGRATION_NOT_CONFIGURED" | "PROVIDER_TIMEOUT" | "PROVIDER_ERROR" | "INVALID_REQUEST" | "PROVIDER_UNDETERMINED" | "NO_ZONE_COVERAGE" | "COORDINATES_REQUIRED" | "BRANCH_COORDINATES_MISSING";
         BranchDeliverySettings: {
             /** Format: uuid */
             branchId: string;
@@ -4017,6 +4036,13 @@ export interface components {
             municipalityId: string;
             /** @description Zona opcional (texto libre; se normaliza igual que `zoneLabel`). Sin zona solo puede aplicar la cobertura general del municipio. */
             zone?: string | null;
+            /**
+             * @description Punto de entrega YA confirmado por el cliente (con `longitude`; ambos o ninguno; dentro de Guatemala, si no => 400 `COORDINATES_INVALID`).
+             *     Solo con él se consulta la cobertura real de PedidosYa (modalidad TEST); sin él `providers.PEDIDOSYA` queda `UNKNOWN` con `reason = COORDINATES_REQUIRED`.
+             *     Otro punto u otra sucursal es otra consulta: el resultado anterior no se reutiliza.
+             */
+            latitude?: number;
+            longitude?: number;
         };
         PedidosYaCoverage: {
             enabled: boolean;
@@ -4535,6 +4561,14 @@ export interface components {
         OrderDeliveryAddressInput: {
             addressLine: string;
             referenceNote?: string;
+            /** @description Punto de entrega confirmado por el cliente (con `longitude`; ambos o ninguno; dentro de Guatemala, si no => 400). Se copia al snapshot del pedido. */
+            latitude?: number;
+            longitude?: number;
+            /**
+             * @description Origen del punto. Solo con `latitude` y `longitude`. Con `customerAddressId` el punto y su origen se copian de la dirección guardada.
+             * @enum {string}
+             */
+            locationSource?: "GPS" | "MAP" | "MANUAL";
         };
         /**
          * @description Cuerpo de `POST /v1/orders` (≤ 64 KB). `cart`, `fulfillment` y `couponCode` son EXACTAMENTE los de

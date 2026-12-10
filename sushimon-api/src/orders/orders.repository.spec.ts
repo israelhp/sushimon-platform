@@ -178,6 +178,7 @@ describe('OrdersRepository.createOrder (F20: orden y alcance de la transacción)
           addressLine: 'Calle 1-23',
           referenceNote: null,
           latitude: null,
+          locationSource: null,
           longitude: null,
         },
         lines: [

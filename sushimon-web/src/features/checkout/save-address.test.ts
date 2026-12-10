@@ -41,6 +41,30 @@ const base = {
   alreadySavedSignature: null,
 };
 
+describe('decideSaveAddress con ubicación confirmada', () => {
+  it('guarda el punto junto con la dirección, con su origen', () => {
+    const r = decideSaveAddress({
+      ...base,
+      location: { latitude: 14.6349, longitude: -90.5069, source: 'GPS', accuracyM: 15 },
+    });
+    expect(r).toMatchObject({
+      action: 'save',
+      input: { latitude: 14.6349, longitude: -90.5069, locationSource: 'GPS' },
+    });
+    // la precisión del GPS es solo de pantalla: no se persiste
+    expect(JSON.stringify(r)).not.toContain('accuracy');
+  });
+
+  it('sin ubicación no añade coordenadas', () => {
+    const r = decideSaveAddress({ ...base, location: null });
+    expect(r.action).toBe('save');
+    if (r.action === 'save') {
+      expect(r.input).not.toHaveProperty('latitude');
+      expect(r.input).not.toHaveProperty('locationSource');
+    }
+  });
+});
+
 describe('decideSaveAddress (F05, al continuar desde Entrega)', () => {
   it('guarda con el municipio del catálogo real y datos recortados', () => {
     expect(decideSaveAddress(base)).toEqual({

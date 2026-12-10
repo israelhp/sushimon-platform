@@ -1,20 +1,29 @@
-import type { PedidosYaMockScenario } from '../config/env.js';
 import type {
   CourierCoveragePort,
   CourierCoverageRequest,
   CourierCoverageResult,
-} from './courier-coverage.port.js';
+} from '../../src/delivery-coverage/courier-coverage.port.js';
+
+/** Escenarios del doble de prueba de cobertura. Solo pruebas: NO existe como modo de la aplicación. */
+export const COVERAGE_DOUBLE_SCENARIOS = [
+  'available',
+  'unavailable',
+  'unknown',
+  'timeout',
+  'provider_error',
+  'invalid_request',
+] as const;
+export type CoverageDoubleScenario = (typeof COVERAGE_DOUBLE_SCENARIOS)[number];
 
 /**
- * Simulación DETERMINISTA (sin red, sin reloj, sin aleatoriedad) de la cobertura de PedidosYa. Solo desarrollo y
- * pruebas: la configuración impide arrancar con `NODE_ENV=production`. Siempre reporta `integrationStatus = MOCK`,
- * de modo que la elegibilidad queda marcada `simulated` y jamás autoriza una solicitud real. NO es PedidosYa: no
- * reproduce su API, tarifas ni estados.
+ * DOBLE DE PRUEBA determinista (sin red, sin reloj, sin aleatoriedad) del puerto de cobertura, para aislar pruebas
+ * unitarias. No es un modo de la aplicación (la API no lo puede seleccionar por configuración) y NO es PedidosYa.
+ * Reporta `integrationStatus = MOCK` para que la elegibilidad quede marcada `simulated`.
  */
-export class MockPedidosYaCoverageAdapter implements CourierCoveragePort {
+export class CourierCoverageDouble implements CourierCoveragePort {
   readonly integrationStatus = 'MOCK' as const;
 
-  constructor(private readonly scenario: PedidosYaMockScenario) {}
+  constructor(private readonly scenario: CoverageDoubleScenario) {}
 
   // eslint-disable-next-line @typescript-eslint/no-unused-vars -- la entrada es parte del puerto; este adaptador no la usa
   checkCoverage(_request: CourierCoverageRequest): Promise<CourierCoverageResult> {

@@ -609,6 +609,70 @@
     "selectionHint": "Choose department, municipality and zone to check coverage.",
     "loadingLocations": "Loading departments and municipalities"
   },
+  "locationPicker": {
+    "title": "Delivery location",
+    "help": "Move the map to place the pin right at the entrance where you will receive your order.",
+    "required": "Mark the exact delivery point on the map (required).",
+    "requiredError": "Mark the delivery point on the map, with your current location or with coordinates, to continue.",
+    "purpose": "With the location on the map we can check whether PedidosYa reaches your address.",
+    "useGps": "Use my current location",
+    "locating": "Finding your location…",
+    "gps": {
+      "ok": "We found your location. Adjust the pin if needed.",
+      "imprecise": "Your location is not very precise (±{m} m). Move the map to adjust the pin.",
+      "denied": "Location permission was not granted. You can move the map or type the coordinates.",
+      "unavailable": "We could not get your location right now. Move the map or type the coordinates.",
+      "timeout": "Getting your location took too long. Try again or move the map.",
+      "outside": "Your location seems to be outside Guatemala. Move the map to the delivery point.",
+      "unsupported": "Your browser cannot provide your location. Move the map or type the coordinates."
+    },
+    "map": {
+      "label": "Map to choose the delivery location",
+      "loading": "Loading map…",
+      "failed": "The map could not be loaded. You can use your current location, a saved address or type the coordinates.",
+      "unconfigured": "The map is not available right now. You can use your current location or type the coordinates.",
+      "retry": "Retry map",
+      "pinHint": "The pin marks the delivery point."
+    },
+    "coords": "Coordinates: {point}",
+    "source": {
+      "GPS": "GPS",
+      "MAP": "Map",
+      "MANUAL": "Manual"
+    },
+    "none": "You have not chosen a point yet.",
+    "manual": {
+      "title": "Type coordinates",
+      "latitude": "Latitude",
+      "longitude": "Longitude",
+      "apply": "Use these coordinates",
+      "errors": {
+        "required": "Enter latitude and longitude.",
+        "invalid": "Use numbers only, for example 14.6349 and -90.5069.",
+        "outside": "Coordinates must be inside Guatemala (check they are not swapped)."
+      }
+    },
+    "confirm": "Confirm location",
+    "cancel": "Cancel",
+    "field": {
+      "add": "Mark location on the map",
+      "change": "Change location",
+      "remove": "Remove",
+      "confirmed": "Location confirmed"
+    },
+    "coverage": {
+      "checking": "Checking whether PedidosYa reaches this point…",
+      "available": "PedidosYa can deliver to this point (test mode).",
+      "unavailable": "PedidosYa does not cover this point.",
+      "unknown": "We could not verify PedidosYa coverage right now. You can continue with your order.",
+      "branchPoint": "The branch does not have its location registered yet, so PedidosYa cannot be verified."
+    },
+    "branch": {
+      "pick": "Choose on the map",
+      "hint": "Move the map to the branch door and confirm."
+    },
+    "saveFailed": "We could not save the location on your saved address. It will only be used for this order."
+  },
   "payment": {
     "title": "Payment",
     "cash": "Cash",

@@ -10,7 +10,9 @@ import { useAuthModal } from '@/features/store-shell/store-shell-context';
 import { formatAddress, hasAnyError, type AddressForm } from '../checkout-model';
 import { useCheckoutDraft } from '../checkout-context';
 import type { CheckoutData } from '../use-checkout-data';
+import { locationOfAddress } from '@/features/location/geo';
 import { AddressFields } from './AddressFields';
+import { DeliveryLocation } from './DeliveryLocation';
 import { ChangeButton, ChoiceCard, Field, useCheckoutSteps } from './parts';
 
 /** Opciones del paso Entrega que no forman parte del pedido (guardar dirección: al continuar; perfil/recordar: tras confirmar). */
@@ -84,12 +86,22 @@ export function DeliveryStep({
   const pickAddress = (id: string) => {
     const found = addresses.find((a) => a.id === id);
     if (found) {
-      dispatch({ type: 'fill-address', address: toForm(found), addressId: id });
+      dispatch({
+        type: 'fill-address',
+        address: toForm(found),
+        addressId: id,
+        location: locationOfAddress({
+          latitude: found.latitude ?? null,
+          longitude: found.longitude ?? null,
+          locationSource: found.locationSource ?? null,
+        }),
+      });
     } else {
       dispatch({
         type: 'fill-address',
         address: { ...draft.address, zone: '', line: '', references: '' },
         addressId: 'other',
+        location: null,
       });
       setEditAddress(true);
     }
@@ -272,6 +284,9 @@ export function DeliveryStep({
             </div>
           )
         ) : null}
+        <div className="mt-3 grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
+          <DeliveryLocation data={data} />
+        </div>
         {showSaveAddress ? (
           <div className="mt-3 rounded-xl bg-subtle px-3.5 py-2.5">
             <label className="flex min-h-[40px] cursor-pointer items-center gap-3 text-[14px] font-bold">

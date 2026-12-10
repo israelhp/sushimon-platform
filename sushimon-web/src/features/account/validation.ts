@@ -48,7 +48,10 @@ export type AddressErrors = Partial<
   Record<'department' | 'municipality' | 'zone' | 'line', AddressErrorKey>
 >;
 
-export type AddressFormValues = Required<AddressInput>;
+/** Campos del formulario de direcciones (sin el punto de entrega, que se elige aparte con el selector de ubicación). */
+export type AddressFormValues = Required<
+  Omit<AddressInput, 'latitude' | 'longitude' | 'locationSource'>
+>;
 
 export const EMPTY_ADDRESS: AddressFormValues = {
   label: 'home',
