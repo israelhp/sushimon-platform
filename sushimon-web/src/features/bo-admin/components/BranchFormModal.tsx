@@ -197,11 +197,6 @@ export function BranchFormModal({
           inputMode: 'tel',
           className: 'span-2',
         })}
-        {field('latitude', t('latitude'), { inputMode: 'decimal' })}
-        {field('longitude', t('longitude'), { inputMode: 'decimal' })}
-        <span className="xs muted span-2" style={{ fontWeight: 600 }}>
-          {t('coordsHint')}
-        </span>
         <div className="span-2">
           <LocationField
             value={branchPoint}
@@ -218,6 +213,15 @@ export function BranchFormModal({
             }}
           />
         </div>
+        {errors.latitude || errors.longitude ? (
+          <span
+            className="xs span-2"
+            role="alert"
+            style={{ color: 'var(--bo-red-text)', fontWeight: 700 }}
+          >
+            {errors.latitude ?? errors.longitude}
+          </span>
+        ) : null}
         {serverError ? (
           <Banner zone="bo" tone="alert" role="alert" className="span-2">
             {serverError}

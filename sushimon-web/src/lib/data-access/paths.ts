@@ -18,6 +18,7 @@ export const paths = {
   locationDepartments: () => '/v1/locations/departments',
   locationMunicipalities: () => '/v1/locations/municipalities',
   deliveryCoverageCheck: () => '/v1/delivery-coverage/check',
+  deliveryCoveragePoint: () => '/v1/delivery-coverage/point',
   /** F19 (contrato): cotización de checkout (POST sin efectos, auth opcional, `private, no-store`). Nunca `public`. */
   checkoutQuote: () => '/v1/checkout/quote',
   /** F10 (contrato): árbol de categorías visibles del menú (público, sin autenticación). */

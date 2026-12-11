@@ -384,6 +384,31 @@ export const updateAdminBranchDeliverySettings: Handler = (req): BranchDeliveryS
 
 // ── Cobertura pública ───────────────────────────────────────────────────────────────────────
 
+/** POST /v1/delivery-coverage/point — simulación sin red: valida la forma y «cubre» con la primera sucursal activa. */
+export const checkPointCoverage: Handler = (req) => {
+  const raw = rawBody(req);
+  const problems: string[] = [];
+  unknownKeys(raw, ['latitude', 'longitude'], problems);
+  const { latitude: la, longitude: lo } = raw;
+  if (
+    typeof la !== 'number' ||
+    typeof lo !== 'number' ||
+    !(la >= 13.5 && la <= 18 && lo >= -92.5 && lo <= -88)
+  ) {
+    problems.push('coordinates: deben ser números dentro de Guatemala');
+  }
+  if (problems.length) badRequest(problems);
+  const branch = req.store.branches.find((b) => b.active);
+  const base = {
+    provider: 'PEDIDOSYA',
+    integrationStatus: 'MOCK',
+    checkedAt: now(req).toISOString(),
+  } as const;
+  return branch
+    ? { ...base, status: 'COVERED', branch: { id: branch.id, name: branch.name, distanceKm: 1.2 } }
+    : { ...base, status: 'UNKNOWN', branch: null, reason: 'BRANCH_COORDINATES_MISSING' };
+};
+
 /** POST /v1/delivery-coverage/check — público, sin efectos; la tarifa y la elegibilidad las deriva el «servidor». */
 export const checkDeliveryCoverage: Handler = (req): DeliveryCoverageCheckResponse => {
   const raw = rawBody(req);

@@ -610,38 +610,26 @@
     "gps": {
       "ok": "Encontramos tu ubicación. Ajusta el pin si hace falta.",
       "imprecise": "Tu ubicación es poco precisa (±{m} m). Mueve el mapa para ajustar el pin.",
-      "denied": "No diste permiso de ubicación. Puedes mover el mapa o escribir las coordenadas.",
-      "unavailable": "No pudimos obtener tu ubicación ahora. Mueve el mapa o escribe las coordenadas.",
+      "denied": "No diste permiso de ubicación. Puedes mover el mapa.",
+      "unavailable": "No pudimos obtener tu ubicación ahora. Mueve el mapa.",
       "timeout": "Tardamos demasiado en obtener tu ubicación. Inténtalo de nuevo o mueve el mapa.",
       "outside": "Tu ubicación parece estar fuera de Guatemala. Mueve el mapa al punto de entrega.",
-      "unsupported": "Tu navegador no permite obtener la ubicación. Mueve el mapa o escribe las coordenadas."
+      "unsupported": "Tu navegador no permite obtener la ubicación. Mueve el mapa."
     },
     "map": {
       "label": "Mapa para elegir la ubicación de entrega",
       "loading": "Cargando mapa…",
-      "failed": "No se pudo cargar el mapa. Puedes usar tu ubicación actual, una dirección guardada o escribir las coordenadas.",
-      "unconfigured": "El mapa no está disponible en este momento. Puedes usar tu ubicación actual o escribir las coordenadas.",
+      "failed": "No se pudo cargar el mapa. Puedes usar tu ubicación actual o una dirección guardada.",
+      "unconfigured": "El mapa no está disponible en este momento. Puedes usar tu ubicación actual.",
       "retry": "Reintentar mapa",
       "pinHint": "El pin marca el punto de entrega."
     },
-    "coords": "Coordenadas: {point}",
     "source": {
       "GPS": "GPS",
       "MAP": "Mapa",
       "MANUAL": "Manual"
     },
     "none": "Aún no has elegido un punto.",
-    "manual": {
-      "title": "Escribir coordenadas",
-      "latitude": "Latitud",
-      "longitude": "Longitud",
-      "apply": "Usar estas coordenadas",
-      "errors": {
-        "required": "Escribe latitud y longitud.",
-        "invalid": "Usa solo números, por ejemplo 14.6349 y -90.5069.",
-        "outside": "Las coordenadas deben estar dentro de Guatemala (revisa que no estén invertidas)."
-      }
-    },
     "confirm": "Confirmar ubicación",
     "cancel": "Cancelar",
     "field": {
@@ -4091,5 +4079,15 @@
       "DELIVERY": "Realiza el pago en efectivo cuando recibas tu pedido."
     },
     "notCharged": "No se cobra: el pedido fue cancelado o rechazado."
+  },
+  "pointCoverage": {
+    "checking": "Comprobando si llegamos a tu punto…",
+    "covered": "¡Llegamos a tu ubicación! Te atiende {branch}.",
+    "notCovered": "Por ahora no llegamos a ese punto de entrega.",
+    "unknown": "No pudimos comprobar la cobertura ahora. Intentá de nuevo en un momento.",
+    "unknownNoBranchPoint": "Todavía no podemos verificar la cobertura en tu zona (las sucursales aún no tienen ubicación configurada).",
+    "unknownIntegrationOff": "El servicio de reparto a domicilio no está disponible por ahora.",
+    "retry": "Reintentar",
+    "pickPoint": "Marcá en el mapa dónde recibís tu pedido para continuar."
   }
 }

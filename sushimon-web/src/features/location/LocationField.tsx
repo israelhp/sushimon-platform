@@ -3,7 +3,7 @@
 import { MapPin } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useState, type ComponentType, type ReactNode } from 'react';
-import { formatPoint, type LocationValue } from './geo';
+import type { LocationValue } from './geo';
 import type { MapViewProps } from './map-view';
 import { LocationPicker } from './LocationPicker';
 
@@ -49,7 +49,6 @@ export function LocationField({
           <p className="m-0 min-w-0 flex-1 text-[13px] leading-snug">
             <span className="font-extrabold">{t('field.confirmed')}</span>
             {' · '}
-            {formatPoint(value)}{' '}
             <span className="rounded-full bg-surface px-2 py-0.5 text-[12px] font-extrabold">
               {t(`source.${value.source}`)}
             </span>

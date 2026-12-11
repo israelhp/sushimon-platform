@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Page } from './support/test';
+import { confirmDeliveryPoint, expect, test, type Page } from './support/test';
 import { demoStaffFromSeed } from '../src/mocks/fixtures/staff';
 import { CART_KEY, DUMPLINGS, cartV2, deliveryMode } from './support/cart';
 
@@ -442,7 +442,7 @@ export const A11Y_ROUTES: RouteCase[] = [
   },
   {
     path: '/',
-    label: 'pedir ahora a domicilio: cobertura pendiente',
+    label: 'pedir ahora a domicilio: sin punto confirmado',
     ready: { role: 'heading', name: /hambre/i },
     step: async (page) => {
       await page
@@ -450,8 +450,8 @@ export const A11Y_ROUTES: RouteCase[] = [
         .first()
         .click();
       const sheet = page.getByRole('dialog', { name: 'Pedir ahora' });
-      await sheet.getByLabel('Municipio').selectOption({ label: 'Palencia' });
-      await sheet.getByText(/No pudimos confirmar si llegamos a esa dirección/).waitFor();
+      await sheet.getByRole('button', { name: 'Ver el menú' }).click();
+      await sheet.getByText(/Marcá en el mapa dónde recibís/).waitFor();
     },
   },
   {
@@ -464,8 +464,8 @@ export const A11Y_ROUTES: RouteCase[] = [
         .first()
         .click();
       const sheet = page.getByRole('dialog', { name: 'Pedir ahora' });
-      await sheet.getByLabel('Zona', { exact: true }).selectOption('10');
-      await sheet.getByTestId('coverage-fee').waitFor();
+      await confirmDeliveryPoint(sheet);
+      await sheet.getByText(/¡Llegamos a tu ubicación!/).waitFor();
     },
   },
   { path: '/backoffice/usuarios', ready: { role: 'heading', name: 'Usuarios' }, staff: 'admin' },

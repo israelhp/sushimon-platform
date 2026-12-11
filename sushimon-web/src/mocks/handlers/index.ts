@@ -151,6 +151,7 @@ export const mockRoutes: MockRoutes<MockStore, MockContext> = {
   'GET /v1/admin/branches/:id/delivery-settings': delivery.getAdminBranchDeliverySettings,
   'PATCH /v1/admin/branches/:id/delivery-settings': delivery.updateAdminBranchDeliverySettings,
   'POST /v1/delivery-coverage/check': delivery.checkDeliveryCoverage,
+  'POST /v1/delivery-coverage/point': delivery.checkPointCoverage,
   // F19: cotización de checkout SIMULADA (misma forma que el contrato; sin efectos)
   'POST /v1/checkout/quote': checkout.quoteCheckout,
   // F10: categorías y jerarquía del menú (contrato)

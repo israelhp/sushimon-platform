@@ -266,7 +266,7 @@ export function BranchesScreen() {
                     </span>
                     <SimulationBadge zone="bo" />
                   </div>
-                  <div className="row gap8">
+                  <div className="row gap8" style={{ flexWrap: 'wrap' }}>
                     <Switch
                       zone="bo"
                       checked={branch.active}

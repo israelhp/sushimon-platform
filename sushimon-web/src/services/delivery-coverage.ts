@@ -2,6 +2,8 @@ import type { DataClient } from '@/lib/data-access/types';
 import type {
   DeliveryCoverageCheckRequest,
   DeliveryCoverageCheckResponse,
+  PointCoverageRequest,
+  PointCoverageResponse,
 } from '@/lib/data-access/models';
 import { paths } from '@/lib/data-access/paths';
 
@@ -16,6 +18,21 @@ export const checkDeliveryCoverage = (
   signal?: AbortSignal,
 ) =>
   client.request<DeliveryCoverageCheckResponse>(paths.deliveryCoverageCheck(), {
+    method: 'POST',
+    body: input,
+    signal,
+  });
+
+/**
+ * Cobertura POR PUNTO (ADR-0013, addendum): PedidosYa decide con las coordenadas confirmadas; el servidor elige la sucursal.
+ * No crea nada. `UNKNOWN` (fallo o integración apagada) no equivale a «sin cobertura».
+ */
+export const checkPointCoverage = (
+  client: DataClient,
+  input: PointCoverageRequest,
+  signal?: AbortSignal,
+) =>
+  client.request<PointCoverageResponse>(paths.deliveryCoveragePoint(), {
     method: 'POST',
     body: input,
     signal,

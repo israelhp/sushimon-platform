@@ -990,6 +990,31 @@ export interface paths {
         patch: operations["updateAdminBranchDeliverySettings"];
         trace?: never;
     };
+    "/v1/delivery-coverage/point": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cobertura de entrega por punto (PedidosYa decide; público, informativo)
+         * @description ADR-0013 addendum. Sin autenticación. Recibe SOLO el punto de entrega confirmado (sin municipio, zona ni sucursal): la API
+         *     prueba las sucursales activas con coordenadas y PedidosYa habilitado, de la más cercana a la más lejana (máx. 3), y devuelve
+         *     la primera que PedidosYa (TEST) cubre. La distancia solo ORDENA las sucursales; no decide la cobertura. NO crea envíos ni
+         *     solicita repartidores. `NOT_COVERED` solo si todas las consultadas respondieron de forma definitiva; un fallo, timeout o
+         *     integración apagada da `UNKNOWN` (nunca se reporta como «sin cobertura»). Punto fuera de Guatemala => 400 `COORDINATES_INVALID`.
+         *     Respuesta `Cache-Control: no-store`.
+         */
+        post: operations["checkPointCoverage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/delivery-coverage/check": {
         parameters: {
             query?: never;
@@ -4043,6 +4068,31 @@ export interface components {
              */
             latitude?: number;
             longitude?: number;
+        };
+        PointCoverageRequest: {
+            latitude: number;
+            longitude: number;
+        };
+        PointCoverageResponse: {
+            /**
+             * @description UNKNOWN = no verificable (no es NOT_COVERED).
+             * @enum {string}
+             */
+            status: "COVERED" | "NOT_COVERED" | "UNKNOWN";
+            /** @description Sucursal que despacha (solo con `COVERED`). */
+            branch: {
+                /** Format: uuid */
+                id: string;
+                name: string;
+                /** @description Distancia en línea recta */
+                distanceKm: number;
+            } | null;
+            /** @enum {string} */
+            provider: "PEDIDOSYA";
+            integrationStatus: components["schemas"]["ProviderIntegrationStatus"];
+            reason?: components["schemas"]["CoverageReason"];
+            /** Format: date-time */
+            checkedAt: string;
         };
         PedidosYaCoverage: {
             enabled: boolean;
@@ -9206,6 +9256,50 @@ export interface operations {
             };
             /** @description No existe o fuera de alcance */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    checkPointCoverage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PointCoverageRequest"];
+            };
+        };
+        responses: {
+            /** @description Resultado de cobertura por punto */
+            200: {
+                headers: {
+                    /** @description no-store */
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PointCoverageResponse"];
+                };
+            };
+            /** @description Forma inválida o `COORDINATES_INVALID` */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `RATE_LIMITED` */
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };

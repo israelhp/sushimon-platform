@@ -106,6 +106,9 @@ export const queryKeys = {
         latitude.toFixed(5),
         longitude.toFixed(5),
       ] as const,
+    /** Cobertura por punto (sin sucursal ni municipio): solo depende del punto confirmado. */
+    byPoint: (latitude: number, longitude: number) =>
+      ['deliveryCoverage', 'byPoint', latitude.toFixed(5), longitude.toFixed(5)] as const,
     check: (branchId: string, municipalityId: string, zone: string | null) =>
       ['deliveryCoverage', branchId, municipalityId, zone ?? ''] as const,
   },

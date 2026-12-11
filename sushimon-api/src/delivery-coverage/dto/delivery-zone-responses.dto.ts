@@ -91,3 +91,19 @@ export class DeliveryCoverageCheckResponseDto {
   @ApiProperty({ type: CoverageProvidersDto }) providers!: CoverageProvidersDto;
   @ApiProperty({ type: DeliveryEligibilityDto }) eligibility!: DeliveryEligibilityDto;
 }
+
+export class PointCoverageBranchDto {
+  @ApiProperty({ type: String, format: 'uuid' }) id!: string;
+  @ApiProperty({ type: String }) name!: string;
+  @ApiProperty({ type: Number }) distanceKm!: number;
+}
+
+export class PointCoverageResponseDto {
+  @ApiProperty({ type: String, enum: ['COVERED', 'NOT_COVERED', 'UNKNOWN'] }) status!: string;
+  @ApiProperty({ type: PointCoverageBranchDto, nullable: true })
+  branch!: PointCoverageBranchDto | null;
+  @ApiProperty({ type: String, enum: ['PEDIDOSYA'] }) provider!: string;
+  @ApiProperty({ type: String, enum: PROVIDER_STATUS }) integrationStatus!: string;
+  @ApiProperty({ type: String, enum: REASONS, required: false }) reason?: string;
+  @ApiProperty({ type: String, format: 'date-time' }) checkedAt!: string;
+}

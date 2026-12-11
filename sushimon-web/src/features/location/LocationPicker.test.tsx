@@ -75,7 +75,6 @@ describe('LocationPicker', () => {
     const onConfirm = vi.fn();
     renderWithIntl(<LocationPicker value={null} onConfirm={onConfirm} MapView={StubMap} />);
     await userEvent.click(screen.getByText('mover-mapa'));
-    expect(screen.getByText(/14\.61000, -90\.52000/)).toBeInTheDocument();
     expect(screen.getByText('Mapa')).toBeInTheDocument();
     expect(onConfirm).not.toHaveBeenCalled(); // estado local hasta confirmar
     await userEvent.click(screen.getByRole('button', { name: 'Confirmar ubicación' }));
@@ -101,7 +100,7 @@ describe('LocationPicker', () => {
       expect(gps).not.toHaveBeenCalled();
     });
 
-    it('permiso denegado: avisa y el cliente sigue con el mapa o las coordenadas', async () => {
+    it('permiso denegado: avisa y el cliente sigue con el mapa', async () => {
       stubGeolocation({ code: 1 });
       renderWithIntl(<LocationPicker value={null} onConfirm={vi.fn()} MapView={StubMap} />);
       expect(await screen.findByText(/No diste permiso de ubicación/)).toBeInTheDocument();
@@ -166,51 +165,20 @@ describe('LocationPicker', () => {
     });
   });
 
-  describe('coordenadas escritas a mano (respaldo)', () => {
-    const fill = async (lat: string, lng: string) => {
-      await userEvent.click(screen.getByText('Escribir coordenadas'));
-      await userEvent.type(screen.getByLabelText('Latitud'), lat);
-      await userEvent.type(screen.getByLabelText('Longitud'), lng);
-      await userEvent.click(screen.getByRole('button', { name: 'Usar estas coordenadas' }));
-    };
-
-    it('válidas: punto con origen «Manual» y recentra el mapa', async () => {
-      const onConfirm = vi.fn();
-      renderWithIntl(<LocationPicker value={null} onConfirm={onConfirm} MapView={StubMap} />);
-      await fill('14.6349', '-90.5069');
-      expect(lastProps()?.recenter?.point).toEqual({ latitude: 14.6349, longitude: -90.5069 });
-      await userEvent.click(screen.getByRole('button', { name: 'Confirmar ubicación' }));
-      expect(onConfirm).toHaveBeenCalledWith({
-        latitude: 14.6349,
-        longitude: -90.5069,
-        source: 'MANUAL',
-      });
-    });
-
-    it.each([
-      ['', '', /Escribe latitud y longitud/],
-      ['abc', '-90.5', /solo números/],
-      ['-34.9', '-56.2', /dentro de Guatemala/],
-      ['-90.5126', '14.5948', /dentro de Guatemala/],
-    ])('inválidas (%s, %s): error accesible y sin punto', async (lat, lng, message) => {
-      renderWithIntl(<LocationPicker value={null} onConfirm={vi.fn()} MapView={StubMap} />);
-      await userEvent.click(screen.getByText('Escribir coordenadas'));
-      if (lat) await userEvent.type(screen.getByLabelText('Latitud'), lat);
-      if (lng) await userEvent.type(screen.getByLabelText('Longitud'), lng);
-      await userEvent.click(screen.getByRole('button', { name: 'Usar estas coordenadas' }));
-      expect(await screen.findByRole('alert')).toHaveTextContent(message);
-      expect(screen.getByRole('button', { name: 'Confirmar ubicación' })).toBeDisabled();
-    });
+  it('no ofrece escribir coordenadas: el punto se elige solo con el GPS o el mapa', () => {
+    renderWithIntl(<LocationPicker value={null} onConfirm={vi.fn()} MapView={StubMap} />);
+    expect(screen.queryByText('Escribir coordenadas')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Latitud')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Coordenadas:/)).not.toBeInTheDocument();
   });
 
   describe('disponibilidad: el pedido nunca depende de Google', () => {
-    it('sin clave configurada: no hay mapa, pero GPS y coordenadas siguen disponibles', () => {
+    it('sin clave configurada: no hay mapa, pero el GPS sigue disponible', () => {
       vi.stubEnv('NEXT_PUBLIC_GOOGLE_MAPS_API_KEY', '');
       renderWithIntl(<LocationPicker value={null} onConfirm={vi.fn()} MapView={StubMap} />);
       expect(screen.queryByTestId('map')).not.toBeInTheDocument();
       expect(screen.getByText(/El mapa no está disponible en este momento/)).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Usar mi ubicación actual' })).toBeEnabled();
-      expect(screen.getByText('Escribir coordenadas')).toBeInTheDocument();
       expect(mounts()).toBe(0); // y no se instanció ningún mapa
     });
 
@@ -242,7 +210,8 @@ describe('LocationPicker', () => {
     );
     expect(mounts()).toBe(1);
     rerender(<LocationPicker value={point} onConfirm={vi.fn()} MapView={StubMap} />);
-    expect(screen.getByText(/14\.60000, -90\.50000/)).toBeInTheDocument();
+    expect(screen.getByText('GPS')).toBeInTheDocument();
+    expect(screen.queryByText(/14\.60000/)).not.toBeInTheDocument(); // las coordenadas no se muestran
     expect(lastProps()?.recenter?.point).toEqual({ latitude: 14.6, longitude: -90.5 });
     expect(mounts()).toBe(1);
   });
@@ -263,7 +232,7 @@ describe('LocationField', () => {
   it('con un punto ya confirmado muestra el resumen SIN cargar el mapa (dirección guardada)', () => {
     renderWithIntl(<LocationField value={point} onChange={vi.fn()} MapView={StubMap} />);
     expect(screen.getByText('Ubicación confirmada')).toBeInTheDocument();
-    expect(screen.getByText(/14\.63490, -90\.50690/)).toBeInTheDocument();
+    expect(screen.queryByText(/14\.63490/)).not.toBeInTheDocument(); // las coordenadas no se muestran
     expect(mounts()).toBe(0);
   });
 
