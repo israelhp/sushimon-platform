@@ -2451,6 +2451,48 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /v1/delivery-coverage/point:
+    post:
+      operationId: checkPointCoverage
+      summary: Cobertura de entrega por punto (PedidosYa decide; público, informativo)
+      description: |
+        ADR-0013 addendum. Sin autenticación. Recibe SOLO el punto de entrega confirmado (sin municipio, zona ni sucursal): la API
+        prueba las sucursales activas con coordenadas y PedidosYa habilitado, de la más cercana a la más lejana (máx. 3), y devuelve
+        la primera que PedidosYa (TEST) cubre. La distancia solo ORDENA las sucursales; no decide la cobertura. NO crea envíos ni
+        solicita repartidores. `NOT_COVERED` solo si todas las consultadas respondieron de forma definitiva; un fallo, timeout o
+        integración apagada da `UNKNOWN` (nunca se reporta como «sin cobertura»). Punto fuera de Guatemala => 400 `COORDINATES_INVALID`.
+        Respuesta `Cache-Control: no-store`.
+      tags: [delivery-coverage]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PointCoverageRequest'
+      responses:
+        '200':
+          description: Resultado de cobertura por punto
+          headers:
+            Cache-Control:
+              description: no-store
+              schema: { type: string }
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PointCoverageResponse'
+        '400':
+          description: Forma inválida o `COORDINATES_INVALID`
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: '`RATE_LIMITED`'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /v1/delivery-coverage/check:
     post:
       operationId: checkDeliveryCoverage
@@ -9884,6 +9926,34 @@ components:
             Solo con él se consulta la cobertura real de PedidosYa (modalidad TEST); sin él `providers.PEDIDOSYA` queda `UNKNOWN` con `reason = COORDINATES_REQUIRED`.
             Otro punto u otra sucursal es otra consulta: el resultado anterior no se reutiliza.
         longitude: { type: number, minimum: -180, maximum: 180 }
+    PointCoverageRequest:
+      type: object
+      required: [latitude, longitude]
+      additionalProperties: false
+      properties:
+        latitude: { type: number, minimum: -90, maximum: 90 }
+        longitude: { type: number, minimum: -180, maximum: 180 }
+    PointCoverageResponse:
+      type: object
+      required: [status, branch, provider, integrationStatus, checkedAt]
+      properties:
+        status:
+          type: string
+          enum: [COVERED, NOT_COVERED, UNKNOWN]
+          description: UNKNOWN = no verificable (no es NOT_COVERED).
+        branch:
+          type: object
+          nullable: true
+          description: Sucursal que despacha (solo con `COVERED`).
+          required: [id, name, distanceKm]
+          properties:
+            id: { type: string, format: uuid }
+            name: { type: string }
+            distanceKm: { type: number, description: Distancia en línea recta, orientativa. }
+        provider: { type: string, enum: [PEDIDOSYA] }
+        integrationStatus: { $ref: '#/components/schemas/ProviderIntegrationStatus' }
+        reason: { $ref: '#/components/schemas/CoverageReason' }
+        checkedAt: { type: string, format: date-time }
     PedidosYaCoverage:
       type: object
       required: [enabled, coverageStatus, integrationStatus, quoteStatus]

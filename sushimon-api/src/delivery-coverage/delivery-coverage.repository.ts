@@ -289,6 +289,29 @@ export class DeliveryCoverageRepository {
     return row;
   }
 
+  /** Sucursales ACTIVAS con coordenadas y PedidosYa habilitado (fila de settings ausente = defaults). Una consulta acotada. */
+  async listDispatchBranches(): Promise<
+    { id: string; name: string; latitude: number; longitude: number }[]
+  > {
+    const rows = await this.prisma.$queryRaw<
+      { id: string; name: string; latitude: string; longitude: string }[]
+    >`
+      SELECT b.id::text AS id, b.name, b.latitude::text AS latitude, b.longitude::text AS longitude
+      FROM app.branches b
+      LEFT JOIN app.branch_delivery_settings s ON s.branch_id = b.id
+      WHERE b.active = true
+        AND b.latitude IS NOT NULL AND b.longitude IS NOT NULL
+        AND COALESCE(s.pedidosya_enabled, ${DEFAULT_DELIVERY_SETTINGS.pedidosyaEnabled}::boolean) = true
+      ORDER BY b.name
+      LIMIT 50`;
+    return rows.map((r) => ({
+      id: r.id,
+      name: r.name,
+      latitude: Number(r.latitude),
+      longitude: Number(r.longitude),
+    }));
+  }
+
   /** UNA consulta: estado de la sucursal, existencia del municipio y flags (fila ausente = defaults). */
   async loadCoverageContext(
     branchId: string,

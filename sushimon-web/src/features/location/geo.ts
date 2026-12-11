@@ -49,6 +49,7 @@ export const formatPoint = (p: LatLng): string =>
   `${p.latitude.toFixed(5)}, ${p.longitude.toFixed(5)}`;
 
 /** Acepta coma o punto decimal. `null` = vacío o no numérico. */
+/** Acepta coma o punto decimal. `null` = vacío o no numérico. */
 export function parseCoordinate(text: string): number | null {
   const t = text.trim().replace(',', '.');
   if (!/^-?\d+(\.\d+)?$/.test(t)) return null;

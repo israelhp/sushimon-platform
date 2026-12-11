@@ -191,3 +191,17 @@ export class DeliveryCoverageCheckRequest {
   @IsNumber()
   longitude?: number;
 }
+
+export class PointCoverageRequest {
+  @ApiProperty({ type: Number, minimum: -90, maximum: 90 })
+  @IsNumber()
+  @Min(-90)
+  @Max(90)
+  latitude!: number;
+
+  @ApiProperty({ type: Number, minimum: -180, maximum: 180 })
+  @IsNumber()
+  @Min(-180)
+  @Max(180)
+  longitude!: number;
+}

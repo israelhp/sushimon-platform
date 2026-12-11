@@ -67,3 +67,25 @@ cobertura y tarifa.
 - **Último-gana en tarifas**: pérdida silenciosa de cambios monetarios.
 - **Mock activable en producción para «demos»**: riesgo de autorizar entregas falsas; se impide al arrancar.
 - **Sembrar municipios «aproximados» de todo el país**: datos sin fuente verificada.
+
+## Addendum 2026-12-10 — Cobertura por punto de PedidosYa (F29b)
+
+**Contexto**: la tienda es solo a domicilio (ADR-0036) y PedidosYa (solo TEST, ADR-0038) ya responde si su flota llega a unas coordenadas
+(`POST /v3/estimates/coverage`, autorizada por el propietario). Hoy no hay repartidores propios operando desde la web y las zonas propias
+están apagadas por defecto (`ownDeliveryZonesEnabled=false`).
+
+**Decisión (por decisión del propietario)**:
+
+1. **Mientras no se activen zonas propias, la cobertura de «Pedir ahora» la decide PedidosYa con el punto confirmado por el cliente** (mapa,
+   GPS o coordenadas). No se piden departamento, municipio ni zona en esa hoja.
+2. **No se reintroduce el radio propio**: la distancia en línea recta solo **ordena** las sucursales (la más cercana primero, máximo 3 consultas
+   al proveedor); nunca decide la cobertura. Cubre quien PedidosYa diga que cubre.
+3. Endpoint nuevo `POST /v1/delivery-coverage/point` (público, `no-store`, sin efectos): `COVERED | NOT_COVERED | UNKNOWN`. Un fallo, un timeout
+   o la integración apagada es `UNKNOWN`, **nunca** «sin cobertura». `NOT_COVERED` exige que todas las sucursales consultadas respondieran de
+   forma definitiva.
+4. Sigue vigente todo lo demás de este ADR: zonas propias, `OWN` y `PEDIDOSYA` por separado, `delivery_zones` con tarifa, `check` por municipio
+   (lo consume el checkout actual).
+
+**Pendiente (otra entrega)**: el checkout y la creación de pedidos aún exigen `municipalityId` y fijan `deliveryProvider = 'OWN'`; la tarifa
+al cliente con PedidosYa sigue sin definir (`CUSTOMER_FEE_UNDEFINED`, GTQ sin confirmar). Hasta entonces la hoja asigna la sucursal y el
+checkout continúa pidiendo departamento, municipio y zona.

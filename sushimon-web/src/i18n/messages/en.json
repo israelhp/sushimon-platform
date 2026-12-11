@@ -620,38 +620,26 @@
     "gps": {
       "ok": "We found your location. Adjust the pin if needed.",
       "imprecise": "Your location is not very precise (±{m} m). Move the map to adjust the pin.",
-      "denied": "Location permission was not granted. You can move the map or type the coordinates.",
-      "unavailable": "We could not get your location right now. Move the map or type the coordinates.",
+      "denied": "Location permission was not granted. You can move the map.",
+      "unavailable": "We could not get your location right now. Move the map.",
       "timeout": "Getting your location took too long. Try again or move the map.",
       "outside": "Your location seems to be outside Guatemala. Move the map to the delivery point.",
-      "unsupported": "Your browser cannot provide your location. Move the map or type the coordinates."
+      "unsupported": "Your browser cannot provide your location. Move the map."
     },
     "map": {
       "label": "Map to choose the delivery location",
       "loading": "Loading map…",
-      "failed": "The map could not be loaded. You can use your current location, a saved address or type the coordinates.",
-      "unconfigured": "The map is not available right now. You can use your current location or type the coordinates.",
+      "failed": "The map could not be loaded. You can use your current location or a saved address.",
+      "unconfigured": "The map is not available right now. You can use your current location.",
       "retry": "Retry map",
       "pinHint": "The pin marks the delivery point."
     },
-    "coords": "Coordinates: {point}",
     "source": {
       "GPS": "GPS",
       "MAP": "Map",
       "MANUAL": "Manual"
     },
     "none": "You have not chosen a point yet.",
-    "manual": {
-      "title": "Type coordinates",
-      "latitude": "Latitude",
-      "longitude": "Longitude",
-      "apply": "Use these coordinates",
-      "errors": {
-        "required": "Enter latitude and longitude.",
-        "invalid": "Use numbers only, for example 14.6349 and -90.5069.",
-        "outside": "Coordinates must be inside Guatemala (check they are not swapped)."
-      }
-    },
     "confirm": "Confirm location",
     "cancel": "Cancel",
     "field": {
@@ -4101,5 +4089,15 @@
       "DELIVERY": "Pay in cash when you receive your order."
     },
     "notCharged": "Not charged: the order was cancelled or rejected."
+  },
+  "pointCoverage": {
+    "checking": "Checking whether we deliver to your point…",
+    "covered": "We deliver to your location! {branch} will take your order.",
+    "notCovered": "We don't deliver to that point right now.",
+    "unknown": "We couldn't check coverage right now. Please try again in a moment.",
+    "unknownNoBranchPoint": "We can't check delivery coverage in your area yet (branches have no location set).",
+    "unknownIntegrationOff": "Home delivery is not available right now.",
+    "retry": "Retry",
+    "pickPoint": "Mark on the map where you receive your order to continue."
   }
 }

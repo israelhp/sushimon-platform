@@ -4,8 +4,15 @@ import { Throttle } from '@nestjs/throttler';
 import { COVERAGE_CHECK_THROTTLE } from '../common/throttle/app-throttler.guard.js';
 import { Public } from '../auth/public.decorator.js';
 import { DeliveryCoverageService } from './delivery-coverage.service.js';
-import { DeliveryCoverageCheckRequest } from './dto/delivery-zone-requests.dto.js';
-import { DeliveryCoverageCheckResponseDto } from './dto/delivery-zone-responses.dto.js';
+import { PointCoverageService } from './point-coverage.service.js';
+import {
+  DeliveryCoverageCheckRequest,
+  PointCoverageRequest,
+} from './dto/delivery-zone-requests.dto.js';
+import {
+  DeliveryCoverageCheckResponseDto,
+  PointCoverageResponseDto,
+} from './dto/delivery-zone-responses.dto.js';
 
 /**
  * Comprobación pública y orientativa de cobertura (F09 D19). `no-store`. NO crea pedidos ni solicita motorista, y
@@ -18,6 +25,7 @@ import { DeliveryCoverageCheckResponseDto } from './dto/delivery-zone-responses.
 export class PublicDeliveryCoverageController {
   constructor(
     @Inject(DeliveryCoverageService) private readonly coverage: DeliveryCoverageService,
+    @Inject(PointCoverageService) private readonly pointCoverage: PointCoverageService,
   ) {}
 
   @Post('check')
@@ -43,5 +51,20 @@ export class PublicDeliveryCoverageController {
       zone: body.zone ?? null,
       destination: { latitude: body.latitude ?? null, longitude: body.longitude ?? null },
     });
+  }
+
+  @Post('point')
+  @Throttle(COVERAGE_CHECK_THROTTLE)
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({
+    operationId: 'checkPointCoverage',
+    summary: 'Cobertura de entrega por punto (PedidosYa decide; público, informativo)',
+  })
+  @ApiOkResponse({ type: PointCoverageResponseDto })
+  @ApiResponse({ status: 400, description: 'Forma inválida o `COORDINATES_INVALID`' })
+  @ApiResponse({ status: 429, description: 'RATE_LIMITED' })
+  checkPoint(@Body() body: PointCoverageRequest): Promise<PointCoverageResponseDto> {
+    return this.pointCoverage.check({ latitude: body.latitude, longitude: body.longitude });
   }
 }

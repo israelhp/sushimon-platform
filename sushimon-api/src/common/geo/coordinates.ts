@@ -49,3 +49,19 @@ export function inGuatemalaBox(lat: number, lng: number): boolean {
   const b = GUATEMALA_BOUNDS;
   return lat >= b.minLat && lat <= b.maxLat && lng >= b.minLng && lng <= b.maxLng;
 }
+
+const EARTH_RADIUS_KM = 6371;
+const rad = (deg: number): number => (deg * Math.PI) / 180;
+
+/** Distancia en línea recta (Haversine) en km. Solo ordena sucursales: la cobertura la decide el proveedor, no esta distancia. */
+export function distanceKm(
+  a: { latitude: number; longitude: number },
+  b: { latitude: number; longitude: number },
+): number {
+  const dLat = rad(b.latitude - a.latitude);
+  const dLng = rad(b.longitude - a.longitude);
+  const h =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(rad(a.latitude)) * Math.cos(rad(b.latitude)) * Math.sin(dLng / 2) ** 2;
+  return 2 * EARTH_RADIUS_KM * Math.asin(Math.min(1, Math.sqrt(h)));
+}

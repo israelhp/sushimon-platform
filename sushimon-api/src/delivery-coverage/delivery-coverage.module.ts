@@ -17,6 +17,7 @@ import { DeliverySettingsService } from './delivery-settings.service.js';
 import { DeliveryZonesService } from './delivery-zones.service.js';
 import { OwnDeliveryCoverageService } from './own-delivery-coverage.service.js';
 import { PedidosYaCoverageAdapter } from './pedidosya-coverage.adapter.js';
+import { PointCoverageService } from './point-coverage.service.js';
 import { PublicDeliveryCoverageController } from './public-delivery-coverage.controller.js';
 import { UnavailableIntegrationAdapter } from './unavailable-integration.adapter.js';
 
@@ -54,6 +55,7 @@ export function selectCourierAdapter(
     DeliverySettingsService,
     OwnDeliveryCoverageService,
     DeliveryCoverageService,
+    PointCoverageService,
     { provide: DELIVERY_COVERAGE_PORT, useExisting: DeliveryCoverageService },
     {
       provide: COURIER_COVERAGE_PORT,
@@ -67,6 +69,11 @@ export function selectCourierAdapter(
         config.get('PEDIDOSYA_COVERAGE_TIMEOUT_MS', { infer: true }),
     },
   ],
-  exports: [DELIVERY_COVERAGE_PORT, DeliveryCoverageService, OwnDeliveryCoverageService],
+  exports: [
+    DELIVERY_COVERAGE_PORT,
+    DeliveryCoverageService,
+    PointCoverageService,
+    OwnDeliveryCoverageService,
+  ],
 })
 export class DeliveryCoverageModule {}

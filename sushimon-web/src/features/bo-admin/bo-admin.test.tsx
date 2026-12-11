@@ -111,12 +111,8 @@ describe('sucursales', () => {
     await user.type(code, 'zona-11');
     await user.type(within(dialog).getByLabelText('Nombre'), 'Zona 11');
     await user.type(within(dialog).getByLabelText('Dirección'), '3a avenida 12-30');
-    await user.type(within(dialog).getByLabelText('Latitud (opcional)'), '14.6');
-    await user.click(within(dialog).getByRole('button', { name: 'Crear sucursal' }));
-    expect(within(dialog).getByLabelText('Longitud (opcional)')).toHaveFocus();
-    expect(
-      within(dialog).getByText('Indica latitud y longitud juntas, o deja ambas vacías.'),
-    ).toBeVisible();
+    // Las coordenadas ya no se escriben: solo se eligen en el mapa (campo opcional).
+    expect(within(dialog).queryByLabelText('Latitud (opcional)')).toBeNull();
   });
 
   it('crea una sucursal y aparece en la lista (sin tope)', async () => {

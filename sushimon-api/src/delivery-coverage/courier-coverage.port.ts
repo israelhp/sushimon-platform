@@ -19,7 +19,8 @@ export interface GeoPoint {
 
 export interface CourierCoverageRequest {
   branchId: string;
-  municipalityId: string;
+  /** Opcional: con cobertura por punto (ADR-0013 addendum) no hay municipio. */
+  municipalityId?: string | null;
   zone?: string | null;
   /** Sucursal que despacha. Sin él el proveedor no puede verificar cobertura. */
   origin?: GeoPoint | null;
