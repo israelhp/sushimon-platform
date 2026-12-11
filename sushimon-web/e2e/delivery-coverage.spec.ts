@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Page } from './support/test';
+import { confirmDeliveryPoint, expect, test, type Page } from './support/test';
 
 /**
  * F09 · Geografía, zonas propias y cobertura (datos simulados, sin red externa). El mock emula las reglas del servidor
@@ -69,6 +69,7 @@ test('admin crea una zona; la tienda comprueba la cobertura y muestra la tarifa 
   await expect(sheet.getByText(/Elegí departamento, municipio y zona/)).toBeVisible();
   await sheet.getByLabel('Municipio').selectOption({ label: 'Palencia' });
   await sheet.getByLabel('Dirección exacta').fill('Calle principal 123');
+  await confirmDeliveryPoint(sheet);
   await expect(sheet.getByText('Entregamos en esta dirección desde Sucursal 2.')).toBeVisible();
   await expect(sheet.getByTestId('coverage-fee')).toHaveText('Q12.50');
   await expect(sheet.getByText(/Tiempo estimado de entrega/)).toHaveCount(0);

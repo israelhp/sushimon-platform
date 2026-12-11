@@ -36,49 +36,47 @@ describe.skipIf(!url || !ready)('location_source (0027) contra PostgreSQL real',
 
   const q = <T extends pg.QueryResultRow>(sql: string, params: unknown[] = []) =>
     withClient(url as string, (c) => c.query<T>(sql, params)).then((r) => r.rows);
-  const state = async (sql: string, params: unknown[] = []): Promise<string | null> => {
+
+  /**
+   * Pedido DELIVERY mínimo + su dirección en UNA transacción: la BD exige la fila de `order_addresses` al confirmar
+   * (trigger diferido 0018), así que el pedido no puede existir sin ella. Devuelve el SQLSTATE si algo se rechaza (la
+   * transacción se revierte entera) o `null` si se confirmó.
+   */
+  const placeOrder = async (orderId: string, cols = '', values = ''): Promise<string | null> => {
+    orderSeq += 1;
     try {
-      await q(sql, params);
+      await withClient(url as string, async (c) => {
+        await c.query('BEGIN');
+        try {
+          await c.query(
+            `INSERT INTO app.orders (id, branch_id, customer_name, customer_phone, fulfillment_type, delivery_provider, status, subtotal, total, payment_method_preference)
+             VALUES ($1, $2, 'LS-PRUEBA', $3, 'DELIVERY', 'OWN', 'accepted', 100, 100, NULL)`,
+            [orderId, branchId, `+5025${String(5000000 + orderSeq).padStart(7, '0')}`.slice(0, 12)],
+          );
+          await c.query(
+            `INSERT INTO app.order_items (order_id, line_no, product_name, quantity, unit_price) VALUES ($1, 1, 'Roll', 2, 50)`,
+            [orderId],
+          );
+          await c.query(
+            `INSERT INTO app.order_status_history (order_id, old_status, new_status, changed_at) VALUES ($1, NULL, 'pending', now())`,
+            [orderId],
+          );
+          await c.query(
+            `INSERT INTO app.order_addresses (order_id, municipality_name, zone, address_line${cols})
+             VALUES ($1, 'Mixco', 'Zona 1', $2${values})`,
+            [orderId, `5a avenida ${run}`],
+          );
+          await c.query('COMMIT');
+        } catch (e) {
+          await c.query('ROLLBACK');
+          throw e;
+        }
+      });
       return null;
     } catch (e) {
       return (e as { code?: string }).code ?? 'sin-codigo';
     }
   };
-
-  /** Pedido DELIVERY mínimo; la dirección se inserta aparte para probar sus restricciones. */
-  const seedOrder = async (): Promise<string> => {
-    const id = randomUUID();
-    orderSeq += 1;
-    await withClient(url as string, async (c) => {
-      await c.query('BEGIN');
-      try {
-        await c.query(
-          `INSERT INTO app.orders (id, branch_id, customer_name, customer_phone, fulfillment_type, delivery_provider, status, subtotal, total, payment_method_preference)
-           VALUES ($1, $2, 'LS-PRUEBA', $3, 'DELIVERY', 'OWN', 'accepted', 100, 100, NULL)`,
-          [id, branchId, `+5025${String(5000000 + orderSeq).padStart(7, '0')}`.slice(0, 12)],
-        );
-        await c.query(
-          `INSERT INTO app.order_items (order_id, line_no, product_name, quantity, unit_price) VALUES ($1, 1, 'Roll', 2, 50)`,
-          [id],
-        );
-        await c.query(
-          `INSERT INTO app.order_status_history (order_id, old_status, new_status, changed_at) VALUES ($1, NULL, 'pending', now())`,
-          [id],
-        );
-        await c.query('COMMIT');
-      } catch (e) {
-        await c.query('ROLLBACK');
-        throw e;
-      }
-    });
-    return id;
-  };
-  const insertAddress = (orderId: string, cols: string, values: string): Promise<string | null> =>
-    state(
-      `INSERT INTO app.order_addresses (order_id, municipality_name, zone, address_line${cols})
-       VALUES ($1, 'Mixco', 'Zona 1', $2${values})`,
-      [orderId, `5a avenida ${run}`],
-    );
 
   beforeAll(async () => {
     vi.setConfig({ testTimeout: 240_000, hookTimeout: 240_000 });
@@ -132,9 +130,9 @@ describe.skipIf(!url || !ready)('location_source (0027) contra PostgreSQL real',
 
   it('order_addresses: acepta GPS, MAP y MANUAL con coordenadas, y el origen NULL', async () => {
     for (const src of ['GPS', 'MAP', 'MANUAL']) {
-      const o = await seedOrder();
+      const o = randomUUID();
       expect(
-        await insertAddress(
+        await placeOrder(
           o,
           ', latitude, longitude, location_source',
           `, 14.6349, -90.5069, '${src}'`,
@@ -147,22 +145,27 @@ describe.skipIf(!url || !ready)('location_source (0027) contra PostgreSQL real',
       );
       expect(row?.location_source).toBe(src);
     }
-    const legacy = await seedOrder();
-    expect(await insertAddress(legacy, ', latitude, longitude', ', 14.6, -90.5')).toBeNull(); // coordenadas sin origen (dato antiguo)
-    const plain = await seedOrder();
-    expect(await insertAddress(plain, '', '')).toBeNull(); // sin coordenadas
+    // coordenadas sin origen (dato antiguo)
+    expect(await placeOrder(randomUUID(), ', latitude, longitude', ', 14.6, -90.5')).toBeNull();
+    // sin coordenadas
+    expect(await placeOrder(randomUUID())).toBeNull();
   });
 
   it('order_addresses: un origen desconocido (23514) o sin coordenadas (23514) se rechaza', async () => {
-    const a = await seedOrder();
     expect(
-      await insertAddress(a, ', latitude, longitude, location_source', ", 14.6, -90.5, 'GEOCODE'"),
+      await placeOrder(
+        randomUUID(),
+        ', latitude, longitude, location_source',
+        ", 14.6, -90.5, 'GEOCODE'",
+      ),
     ).toBe('23514');
-    const b = await seedOrder();
-    expect(await insertAddress(b, ', location_source', ", 'GPS'")).toBe('23514');
-    const c = await seedOrder();
+    expect(await placeOrder(randomUUID(), ', location_source', ", 'GPS'")).toBe('23514');
     expect(
-      await insertAddress(c, ', latitude, longitude, location_source', ", NULL, NULL, 'MAP'"),
+      await placeOrder(
+        randomUUID(),
+        ', latitude, longitude, location_source',
+        ", NULL, NULL, 'MAP'",
+      ),
     ).toBe('23514');
   });
 
@@ -185,19 +188,11 @@ describe.skipIf(!url || !ready)('location_source (0027) contra PostgreSQL real',
     expect(col?.is_nullable).toBe('YES');
   });
 
-  it('la API guarda y lee el origen (Prisma)', async () => {
-    const o = await seedOrder();
-    await prisma.orderAddress.create({
-      data: {
-        orderId: o,
-        municipalityName: 'Mixco',
-        zone: 'Zona 1',
-        addressLine: `Calle ${run}`,
-        latitude: '14.6349000',
-        longitude: '-90.5069000',
-        locationSource: 'MAP',
-      },
-    });
+  it('la API lee el origen guardado (Prisma)', async () => {
+    const o = randomUUID();
+    expect(
+      await placeOrder(o, ', latitude, longitude, location_source', ", 14.6349, -90.5069, 'MAP'"),
+    ).toBeNull();
     const row = await prisma.orderAddress.findUnique({ where: { orderId: o } });
     expect(row?.locationSource).toBe('MAP');
   });
