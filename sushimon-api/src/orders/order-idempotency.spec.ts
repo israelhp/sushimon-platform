@@ -112,7 +112,24 @@ describe('idempotencia de pedidos (F20)', () => {
       const base = hash(input());
       for (const over of [
         { contact: { ...contact, phone: '+50244445555' } },
-        { address: { addressLine: 'Calle 1-23', referenceNote: null } },
+        {
+          address: {
+            addressLine: 'Calle 1-23',
+            referenceNote: null,
+            latitude: null,
+            longitude: null,
+            locationSource: null,
+          },
+        },
+        {
+          address: {
+            addressLine: 'Calle 1-23',
+            referenceNote: null,
+            latitude: 14.6,
+            longitude: -90.5,
+            locationSource: 'MAP' as const,
+          },
+        },
         { notes: 'x' },
         { paymentMethodPreference: 'cash' },
       ]) {

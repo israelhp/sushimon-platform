@@ -22,7 +22,7 @@ planificados en `docs/contracts/planned-endpoints.md`. Desde entonces F00–F09 
 - Antes de codificar: rama y `git status`, `origin/develop` y PRs/migraciones sin fusionar, ficha FXX del backlog (dueño, tipo, dependencias, límites), su spec en `specs/` y lo que ya existe en el código. Estado de F00–F09 = `NOT_VERIFIED` hasta auditar.
 - Estados de feature: `NOT_VERIFIED`, `NOT_STARTED`, `IN_PROGRESS`, `READY`, `MOCK_READY`, `BLOCKED_EXTERNAL`. `READY` exige código real, contrato, integración Next.js (si la ficha es API + WEB), BD, seguridad y pruebas; Mock Data no es `READY`. Excepciones: F00/F39 (infraestructura) y F18 (frontend principal).
 - Antes de F10 o posterior debe existir una auditoría reciente de F00–F09 (solo lectura). Si no, avisar y pedirla; **auditar no autoriza reparar ni continuar**.
-- PedidosYa Courier real = `BLOCKED_EXTERNAL` (cobertura `UNKNOWN` si no se verifica); zonas propias (`OWN`) con `ownDeliveryZonesEnabled=false` por defecto; un mock nunca confirma entregas reales.
+- PedidosYa Courier (F29): **solo modalidad TEST** (ADR-0038, `docs/integrations/pedidosya/security.md`); sin modo MOCK; producción solo con autorización expresa del propietario. La cobertura es `UNKNOWN` mientras `checkCoverage` esté bloqueada; zonas propias (`OWN`) con `ownDeliveryZonesEnabled=false` por defecto; un mock nunca confirma entregas reales.
 - Dos computadoras: una feature y una rama (`feature/*`) por máquina, PR independientes hacia `develop`; antes de empezar `git fetch` y revisar contratos, `schema.prisma` y migraciones de `origin/develop` (numerar la migración siguiente a la última de `develop`); no cambiar la BD compartida ni editar `docs/BACKLOG.md` en ramas de feature sin coordinación.
 
 ## Fuentes de verdad (no se editan)
@@ -48,7 +48,8 @@ Spec Kit: `/speckit-specify` → `/speckit-clarify` → `/speckit-plan` → `/sp
 - Nada de secretos en el repo/cliente/logs. Nunca guardar CVV/PIN/PAN. `localStorage` no es auth.
 - **No** `git push`, releases, despliegues, migraciones destructivas ni llamadas reales a PedidosYa/Neonet
   sin autorización explícita. Los hooks lo refuerzan, pero no dependas de ellos.
-- PedidosYa y Neonet: integraciones **pendientes de documentación y credenciales**. No inventar
+- **PedidosYa Courier = TEST ONLY, regla permanente:** nunca `isTest:false`, ni producción, ni datos reales, ni llamadas externas sin autorización explícita del desarrollador; todo pasa por `sushimon-api/src/pedidosya` (el frontend nunca llama a PedidosYa ni ve el token). Operaciones sin `isTest` quedan bloqueadas hasta autorizarlas una a una. Si hay duda de si algo crea un envío real: detener e informar.
+- Neonet: integración **pendiente de documentación y credenciales**. No inventar
   endpoints, payloads ni estados. Ver `docs/integrations/`.
 
 ## Agentes (orquestador = esta sesión)

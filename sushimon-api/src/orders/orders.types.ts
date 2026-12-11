@@ -73,6 +73,8 @@ export interface NewOrderAddress {
   referenceNote: string | null;
   latitude: number | null;
   longitude: number | null;
+  /** Origen del punto (0027): GPS | MAP | MANUAL; `null` = sin dato. */
+  locationSource: 'GPS' | 'MAP' | 'MANUAL' | null;
 }
 
 /** Todo lo que la transacción escribe; los importes salen de la RECOTIZACIÓN, nunca del cliente. */

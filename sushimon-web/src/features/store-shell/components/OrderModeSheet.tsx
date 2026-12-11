@@ -27,6 +27,8 @@ import { CoverageNotice } from '@/features/delivery-coverage/components/Coverage
 import { useAddressCoverage, useLocationOptions } from '@/features/delivery-coverage/hooks';
 import type { CoverageOutcome } from '@/features/delivery-coverage/summary';
 import { useStoreConfig } from '@/features/store/hooks';
+import { LocationField } from '@/features/location/LocationField';
+import type { LocationValue } from '@/features/location/geo';
 import { STORE_ROUTES } from '../nav';
 import { useOrderSheet, type OrderSheetNotice } from '../store-shell-context';
 import { ErrorNotice } from './ErrorNotice';
@@ -89,8 +91,10 @@ function OrderModeSheetDialog({
   const availabilityText = useAvailabilityText();
 
   const [delivery, setDelivery] = useState<DeliveryDraft>(() => initialDelivery(mode.address));
+  const [location, setLocation] = useState<LocationValue | null>(mode.location ?? null);
   const [errors, setErrors] = useState<DraftErrors>({});
   const [submitError, setSubmitError] = useState('');
+  const [locationError, setLocationError] = useState(false);
 
   // ── Cobertura y sucursal ──────────────────────────────────────────────────────────────────
   // La comprobación (F09) se dispara SOLO al completar la selección departamento → municipio → zona (son <select>:
@@ -142,7 +146,8 @@ function OrderModeSheetDialog({
     const found = validateDraft({ delivery }, config?.nonexistentZones ?? []);
     setErrors(found);
     setSubmitError('');
-    if (hasErrors(found)) return;
+    if (!location) setLocationError(true);
+    if (hasErrors(found) || !location) return;
     if (!assignedId) {
       // Sin comprobación (calculando o con error), sin cobertura o solo pendiente: no se continúa.
       setSubmitError(coverageMessage(best, t));
@@ -159,6 +164,7 @@ function OrderModeSheetDialog({
         line: delivery.line.trim(),
         references: mode.address?.references ?? '',
       },
+      location,
     });
     invalidateOnBranchChange(mode.branchId, branchId);
     onClose();
@@ -299,6 +305,19 @@ function OrderModeSheetDialog({
                 />
                 <FieldError id={fieldId('addr-error')} message={err(errors.line)} />
               </div>
+              <LocationField
+                value={location}
+                onChange={(v) => {
+                  setLocation(v);
+                  if (v) setLocationError(false);
+                }}
+                hint={t('locationPicker.required')}
+              />
+              {locationError ? (
+                <p className="err" role="alert">
+                  {t('locationPicker.requiredError')}
+                </p>
+              ) : null}
               {locations.isError ? (
                 <ErrorNotice message={t('coverage.locationsError')} onRetry={locations.refetch} />
               ) : null}

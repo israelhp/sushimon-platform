@@ -185,6 +185,7 @@ export function CheckoutFlow() {
       isOther: draft.addressId === 'other',
       label: extras.addressLabel,
       draft: draft.address,
+      location: draft.location,
       addresses: data.addresses,
       municipalities: addressLocations.municipalities,
       alreadySavedSignature: savedSignature.current,
@@ -222,7 +223,11 @@ export function CheckoutFlow() {
       },
       // Dirección NUEVA (municipio + zona): el texto va aparte; con dirección guardada se copia en el servidor.
       deliveryAddress: !f.customerAddressId
-        ? { addressLine: draft.address.line, referenceNote: draft.address.references }
+        ? {
+            addressLine: draft.address.line,
+            referenceNote: draft.address.references,
+            location: draft.location,
+          }
         : null,
       notes: draft.notes,
       // F24: único método = efectivo (el pago nace `PENDING`; nada se cobra aquí). Solo es la preferencia declarada.

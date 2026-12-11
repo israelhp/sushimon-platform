@@ -2,7 +2,7 @@
 
 export type CourierProvider = 'PEDIDOSYA' | 'OWN';
 export type CoverageStatus = 'AVAILABLE' | 'UNAVAILABLE' | 'UNKNOWN';
-export type ProviderIntegrationStatus = 'BLOCKED_EXTERNAL' | 'MOCK' | 'LIVE';
+export type ProviderIntegrationStatus = 'BLOCKED_EXTERNAL' | 'MOCK' | 'TEST' | 'LIVE';
 export type CoverageReason =
   | 'PROVIDER_DISABLED'
   | 'INTEGRATION_NOT_CONFIGURED'
@@ -10,7 +10,9 @@ export type CoverageReason =
   | 'PROVIDER_ERROR'
   | 'INVALID_REQUEST'
   | 'PROVIDER_UNDETERMINED'
-  | 'NO_ZONE_COVERAGE';
+  | 'NO_ZONE_COVERAGE'
+  | 'COORDINATES_REQUIRED'
+  | 'BRANCH_COORDINATES_MISSING';
 
 export const COVERAGE_REASONS: readonly CoverageReason[] = [
   'PROVIDER_DISABLED',
@@ -20,6 +22,8 @@ export const COVERAGE_REASONS: readonly CoverageReason[] = [
   'INVALID_REQUEST',
   'PROVIDER_UNDETERMINED',
   'NO_ZONE_COVERAGE',
+  'COORDINATES_REQUIRED',
+  'BRANCH_COORDINATES_MISSING',
 ];
 
 /** Defaults de una sucursal sin fila (D4). ÚNICO lugar en código; coinciden con los DEFAULT de columna. */

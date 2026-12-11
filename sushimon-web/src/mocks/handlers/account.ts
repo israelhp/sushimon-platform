@@ -208,8 +208,9 @@ function toAddressResponse(a: StoredAddress, defaultId: string | null): Customer
     zone: zoneForApi(a),
     addressLine: a.line,
     referenceNote: a.references || null,
-    latitude: null,
-    longitude: null,
+    latitude: a.latitude ?? null,
+    longitude: a.longitude ?? null,
+    locationSource: a.locationSource ?? null,
     isDefault: a.id === defaultId,
     createdAt: a.createdAt,
   };
@@ -223,6 +224,9 @@ function resolveFields(
     zone?: string | null;
     addressLine?: string;
     referenceNote?: string | null;
+    latitude?: number | null;
+    longitude?: number | null;
+    locationSource?: CustomerAddressResponse['locationSource'];
   },
   current?: StoredAddress,
 ) {
@@ -247,7 +251,22 @@ function resolveFields(
   const references = (
     b.referenceNote !== undefined ? (b.referenceNote ?? '') : (current?.references ?? '')
   ).trim();
-  return { department, municipality, zone, line, references };
+  // Coordenadas (0027): se fusionan con las guardadas; deben ir juntas. (La API real valida además rango y Guatemala.)
+  const hasCoords = b.latitude !== undefined || b.longitude !== undefined;
+  const latitude = hasCoords ? (b.latitude ?? null) : (current?.latitude ?? null);
+  const longitude = hasCoords ? (b.longitude ?? null) : (current?.longitude ?? null);
+  if ((latitude === null) !== (longitude === null)) {
+    failCode(400, 'ADDRESS_INVALID', 'latitude y longitude deben enviarse juntas');
+  }
+  const locationSource =
+    latitude === null
+      ? null
+      : b.locationSource !== undefined
+        ? b.locationSource
+        : hasCoords
+          ? null
+          : (current?.locationSource ?? null);
+  return { department, municipality, zone, line, references, latitude, longitude, locationSource };
 }
 
 const ownAddresses = (req: Req) => requireCustomer(req);

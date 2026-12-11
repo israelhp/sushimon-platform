@@ -7,6 +7,8 @@ import { Banner } from '@/components/ui/Banner';
 import { Modal } from '@/components/ui/Modal';
 import { useToast } from '@/components/ui/Toast';
 import { useCreateBranch, useUpdateBranch } from '@/features/branches/hooks';
+import { parseManualPoint } from '@/features/location/geo';
+import { LocationField } from '@/features/location/LocationField';
 import type { AdminBranch } from '@/lib/data-access/models';
 import {
   branchServerError,
@@ -35,6 +37,7 @@ export function BranchFormModal({
 }) {
   const t = useTranslations('backoffice.branches.modal');
   const tb = useTranslations('backoffice.branches');
+  const tl = useTranslations('locationPicker');
   const toast = useToast();
   const create = useCreateBranch();
   const update = useUpdateBranch();
@@ -50,6 +53,10 @@ export function BranchFormModal({
   const errId = (field: BranchFormField) => `${formId}-${field}-error`;
   const hintId = (field: BranchFormField) => `${formId}-${field}-hint`;
   const inputId = (field: BranchFormField) => `${formId}-${field}`;
+
+  // Punto actual de la sucursal (si las dos coordenadas del formulario son válidas y están en Guatemala).
+  const pointNow = parseManualPoint(values.latitude, values.longitude);
+  const branchPoint = pointNow.ok ? { ...pointNow.point, source: 'MANUAL' as const } : null;
 
   const set = (field: BranchFormField) => (e: { target: { value: string } }) => {
     setValues((v) => ({ ...v, [field]: e.target.value }));
@@ -195,6 +202,22 @@ export function BranchFormModal({
         <span className="xs muted span-2" style={{ fontWeight: 600 }}>
           {t('coordsHint')}
         </span>
+        <div className="span-2">
+          <LocationField
+            value={branchPoint}
+            addLabel={tl('branch.pick')}
+            hint={tl('branch.hint')}
+            onChange={(point) => {
+              setValues((v) => ({
+                ...v,
+                latitude: point ? String(point.latitude) : '',
+                longitude: point ? String(point.longitude) : '',
+              }));
+              setErrors((prev) => ({ ...prev, latitude: undefined, longitude: undefined }));
+              setServerError('');
+            }}
+          />
+        </div>
         {serverError ? (
           <Banner zone="bo" tone="alert" role="alert" className="span-2">
             {serverError}

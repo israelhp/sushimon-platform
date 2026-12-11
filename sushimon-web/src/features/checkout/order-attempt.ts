@@ -1,4 +1,5 @@
 import { quoteFingerprint, type QuoteInputs } from '@/lib/checkout-quote';
+import type { LocationValue } from '@/features/location/geo';
 import type { OrderCreateRequest, OrderPaymentPreference } from '@/lib/data-access/models';
 
 /**
@@ -31,7 +32,12 @@ export interface OrderIntent {
   quote: Pick<QuoteInputs, 'cart' | 'fulfillment' | 'couponCode'>;
   contact: { fullName: string; phone: string; email: string };
   /** Solo con dirección NUEVA (`municipalityId`); con dirección guardada va `null`. */
-  deliveryAddress: { addressLine: string; referenceNote: string } | null;
+  deliveryAddress: {
+    addressLine: string;
+    referenceNote: string;
+    /** Punto confirmado por el cliente (0027); `null`/ausente = sin coordenadas. */
+    location?: LocationValue | null;
+  } | null;
   notes: string;
   preference: OrderPaymentPreference | null;
 }
@@ -45,7 +51,17 @@ export function intentFingerprint(intent: OrderIntent): string {
     intent.contact.phone.replace(/\D/g, ''),
     intent.contact.email.trim().toLowerCase(),
     intent.deliveryAddress
-      ? [intent.deliveryAddress.addressLine.trim(), intent.deliveryAddress.referenceNote.trim()]
+      ? [
+          intent.deliveryAddress.addressLine.trim(),
+          intent.deliveryAddress.referenceNote.trim(),
+          intent.deliveryAddress.location
+            ? [
+                intent.deliveryAddress.location.latitude,
+                intent.deliveryAddress.location.longitude,
+                intent.deliveryAddress.location.source,
+              ]
+            : null,
+        ]
       : null,
     intent.notes.trim(),
     intent.preference,
@@ -72,6 +88,13 @@ export function buildOrderRequest(intent: OrderIntent, quoteToken: string): Orde
             addressLine: intent.deliveryAddress.addressLine.trim().slice(0, 200),
             ...(intent.deliveryAddress.referenceNote.trim()
               ? { referenceNote: intent.deliveryAddress.referenceNote.trim() }
+              : {}),
+            ...(intent.deliveryAddress.location
+              ? {
+                  latitude: intent.deliveryAddress.location.latitude,
+                  longitude: intent.deliveryAddress.location.longitude,
+                  locationSource: intent.deliveryAddress.location.source,
+                }
               : {}),
           },
         }

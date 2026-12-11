@@ -97,6 +97,27 @@ export function toAddress(r: CustomerAddressResponse): Address {
     line: r.addressLine,
     references: r.referenceNote ?? '',
     createdAt: r.createdAt,
+    latitude: r.latitude,
+    longitude: r.longitude,
+    locationSource: r.locationSource,
+  };
+}
+
+/**
+ * Punto de entrega → cuerpo. Con coordenadas va el origen (`GPS|MAP|MANUAL`); `null` borra ambas y el origen. Sin ninguna de las
+ * dos claves en la entrada no se envía nada (PATCH parcial). La API vuelve a validar rango y que esté dentro de Guatemala.
+ */
+function coordinatesBody(
+  input: Pick<Partial<AddressInput>, 'latitude' | 'longitude' | 'locationSource'>,
+): Record<string, unknown> {
+  if (input.latitude === undefined && input.longitude === undefined) return {};
+  if (input.latitude === null || input.longitude === null) {
+    return { latitude: null, longitude: null, locationSource: null };
+  }
+  return {
+    latitude: input.latitude,
+    longitude: input.longitude,
+    ...(input.locationSource ? { locationSource: input.locationSource } : {}),
   };
 }
 
@@ -108,6 +129,7 @@ export function toCreateRequest(input: AddressInput) {
     zone: zoneToApi(input.zone, input.department, input.municipality),
     addressLine: input.line.trim(),
     referenceNote: input.references?.trim() ? input.references.trim() : null,
+    ...coordinatesBody(input),
   };
 }
 
@@ -124,6 +146,7 @@ export function toUpdateRequest(input: Partial<AddressInput>) {
   if (input.references !== undefined) {
     body['referenceNote'] = input.references.trim() ? input.references.trim() : null;
   }
+  Object.assign(body, coordinatesBody(input));
   return body;
 }
 

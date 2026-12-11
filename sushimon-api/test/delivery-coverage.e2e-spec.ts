@@ -71,8 +71,6 @@ async function createApp(
     HEALTH_READY_TOKEN: 'token-e2e-123456789',
     RATE_LIMIT_MAX: '1000',
   });
-  delete process.env['PEDIDOSYA_COVERAGE_ADAPTER'];
-  delete process.env['PEDIDOSYA_MOCK_SCENARIO'];
   Object.assign(process.env, env);
   vi.resetModules();
   const { AppModule } = await import('../src/app.module.js');
@@ -142,8 +140,6 @@ describe('Zonas propias, settings y cobertura (e2e)', () => {
   });
   afterEach(async () => {
     await app.close();
-    delete process.env['PEDIDOSYA_COVERAGE_ADAPTER'];
-    delete process.env['PEDIDOSYA_MOCK_SCENARIO'];
   });
 
   describe('autenticación y autorización admin', () => {
@@ -705,31 +701,6 @@ describe('Zonas propias, settings y cobertura (e2e)', () => {
         expect(JSON.stringify(e)).not.toMatch(/Ana Admin|@|email|phone|token/i);
       }
       expect(repo.audit).toHaveLength(2);
-    });
-  });
-
-  describe('selección del adaptador por configuración', () => {
-    it('mock en desarrollo: escenario available => integrationStatus MOCK, simulated=true, CONFIRMED', async () => {
-      await app.close();
-      app = await createApp(keys, db, repo, {
-        PEDIDOSYA_COVERAGE_ADAPTER: 'mock',
-        PEDIDOSYA_MOCK_SCENARIO: 'available',
-      });
-      const res = await http()
-        .post('/v1/delivery-coverage/check')
-        .send({ branchId: A, municipalityId: MUN_MIXCO })
-        .expect(200);
-      expect(res.body).toMatchObject({
-        providers: { PEDIDOSYA: { coverageStatus: 'AVAILABLE', integrationStatus: 'MOCK' } },
-        eligibility: { status: 'CONFIRMED', confirmedProviders: ['PEDIDOSYA'], simulated: true },
-      });
-      const auth = await asStaff();
-      const settings = await call('get', `/v1/admin/branches/${A}/delivery-settings`, auth).expect(
-        200,
-      );
-      expect(
-        (settings.body as { pedidosyaIntegrationStatus: string }).pedidosyaIntegrationStatus,
-      ).toBe('MOCK');
     });
   });
 });

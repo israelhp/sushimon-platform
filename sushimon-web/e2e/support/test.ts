@@ -1,4 +1,4 @@
-import { test as base, expect } from '@playwright/test';
+import { test as base, expect, type Locator } from '@playwright/test';
 import { DEMO_OFFSET_MS } from './demo-clock';
 
 /**
@@ -25,9 +25,19 @@ export const test = base.extend({
       }
       globalThis.Date = ShiftedDate as unknown as DateConstructor;
     }, DEMO_OFFSET_MS);
+    // GPS simulado en Ciudad de Guatemala: el punto de entrega es obligatorio y en CI no hay clave de Google Maps (sin mapa).
+    await context.grantPermissions(['geolocation']);
+    await context.setGeolocation({ latitude: 14.6349, longitude: -90.5069, accuracy: 15 });
     await provide(context);
   },
 });
+
+/** Confirma el punto de entrega de la hoja «Pedir ahora» con el GPS simulado (no depende del mapa de Google). */
+export async function confirmDeliveryPoint(sheet: Locator): Promise<void> {
+  await sheet.getByRole('button', { name: 'Marcar ubicación en el mapa' }).click();
+  await sheet.getByRole('button', { name: 'Usar mi ubicación actual' }).click();
+  await sheet.getByRole('button', { name: 'Confirmar ubicación' }).click();
+}
 
 export { expect };
 export type { Page } from '@playwright/test';

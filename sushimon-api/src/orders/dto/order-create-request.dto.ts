@@ -4,6 +4,7 @@ import {
   IsDefined,
   IsEmail,
   IsIn,
+  IsNumber,
   IsString,
   MaxLength,
   MinLength,
@@ -61,6 +62,27 @@ export class OrderDeliveryAddressInputDto {
   @IsString({ message: 'deliveryAddress.referenceNote: debe ser texto' })
   @MaxLength(200, { message: 'deliveryAddress.referenceNote: máximo 200 caracteres' })
   referenceNote?: string;
+
+  @ApiPropertyOptional({ type: Number, minimum: -90, maximum: 90 })
+  @OptionalNotNull()
+  @IsNumber({}, { message: 'deliveryAddress.latitude: debe ser número' })
+  latitude?: number;
+
+  @ApiPropertyOptional({ type: Number, minimum: -180, maximum: 180 })
+  @OptionalNotNull()
+  @IsNumber({}, { message: 'deliveryAddress.longitude: debe ser número' })
+  longitude?: number;
+
+  @ApiPropertyOptional({
+    type: String,
+    enum: ['GPS', 'MAP', 'MANUAL'],
+    description: 'Origen del punto; solo con latitude y longitude.',
+  })
+  @OptionalNotNull()
+  @IsIn(['GPS', 'MAP', 'MANUAL'], {
+    message: 'deliveryAddress.locationSource: debe ser GPS, MAP o MANUAL',
+  })
+  locationSource?: 'GPS' | 'MAP' | 'MANUAL';
 }
 
 export class OrderCreateRequestDto {

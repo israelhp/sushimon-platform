@@ -644,6 +644,7 @@ describe.skipIf(!url || !ready)('Pedidos contra PostgreSQL real (F20)', () => {
         referenceNote: null,
         latitude: null,
         longitude: null,
+        locationSource: null,
       },
       lines: [
         {
@@ -732,6 +733,7 @@ describe.skipIf(!url || !ready)('Pedidos contra PostgreSQL real (F20)', () => {
         referenceNote: null,
         latitude: null,
         longitude: null,
+        locationSource: null,
       },
       lines: [
         {

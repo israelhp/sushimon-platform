@@ -7,6 +7,16 @@
  *  - Zona: OBLIGATORIA en la ciudad de Guatemala («Zona N», N 1..25); libre y opcional (≤ 60) en los demás municipios.
  */
 
+import {
+  coordinateIssues,
+  isLocationSource,
+  roundCoordinate,
+  type CoordinateIssue,
+  type LocationSource,
+} from '../../common/geo/coordinates.js';
+
+export { roundCoordinate };
+
 export const ADDRESS_LIMIT = 10;
 export const LABEL_MAX = 40;
 export const ADDRESS_LINE_MAX = 200;
@@ -32,6 +42,8 @@ export interface AddressFieldsInput {
   referenceNote?: string | null;
   latitude?: number | null;
   longitude?: number | null;
+  /** GPS | MAP | MANUAL. Solo con coordenadas; `null` = sin dato. */
+  locationSource?: string | null;
 }
 
 /** Campos persistibles tras normalizar. `null` = vacío en BD. */
@@ -42,6 +54,7 @@ export interface NormalizedAddressFields {
   referenceNote: string | null;
   latitude: number | null;
   longitude: number | null;
+  locationSource: LocationSource | null;
 }
 
 /** Quita caracteres de control, colapsa espacios y recorta. Nunca altera mayúsculas ni tildes. */
@@ -110,36 +123,44 @@ export function normalizeAddressFields(
   }
 
   // Coordenadas: el servicio fusiona latitud y longitud antes de llamar, así que siempre van juntas.
-  // Ambas nulas = sin coordenadas; una sola nula = error (no se inventa una coordenada).
+  // Ambas nulas = sin coordenadas; una sola nula = error (no se inventa una coordenada). Operación solo en Guatemala.
+  let coordsPresent = false;
   if (input.latitude !== undefined || input.longitude !== undefined) {
     const lat = input.latitude ?? null;
     const lng = input.longitude ?? null;
-    if ((lat === null) !== (lng === null)) {
+    const issues = coordinateIssues(lat, lng);
+    for (const issue of issues) violations.push(coordinateViolation(issue));
+    if (issues.length === 0) {
+      coordsPresent = lat !== null && lng !== null;
+      value.latitude = lat === null ? null : roundCoordinate(lat);
+      value.longitude = lng === null ? null : roundCoordinate(lng);
+      // Sin coordenadas no hay origen que conservar.
+      if (!coordsPresent) value.locationSource = null;
+    }
+  }
+
+  // Origen de las coordenadas (0027): solo GPS | MAP | MANUAL, y solo si hay coordenadas.
+  if (input.locationSource !== undefined) {
+    if (input.locationSource === null) {
+      value.locationSource = null;
+    } else if (!isLocationSource(input.locationSource)) {
       violations.push(
         violation(
-          'coordinates',
-          'COORDINATES_PAIR',
-          'latitude y longitude deben enviarse juntas o ambas nulas',
+          'locationSource',
+          'LOCATION_SOURCE_INVALID',
+          'locationSource: debe ser GPS, MAP o MANUAL',
+        ),
+      );
+    } else if (!coordsPresent) {
+      violations.push(
+        violation(
+          'locationSource',
+          'LOCATION_SOURCE_WITHOUT_COORDINATES',
+          'locationSource: requiere latitude y longitude',
         ),
       );
     } else {
-      if (lat !== null && (lat < -90 || lat > 90)) {
-        violations.push(
-          violation('latitude', 'LATITUDE_RANGE', 'latitude: debe estar entre -90 y 90'),
-        );
-      }
-      if (lng !== null && (lng < -180 || lng > 180)) {
-        violations.push(
-          violation('longitude', 'LONGITUDE_RANGE', 'longitude: debe estar entre -180 y 180'),
-        );
-      }
-      if (lat !== null && lng !== null && violations.length === 0) {
-        value.latitude = roundCoordinate(lat);
-        value.longitude = roundCoordinate(lng);
-      } else if (lat === null && lng === null) {
-        value.latitude = null;
-        value.longitude = null;
-      }
+      value.locationSource = input.locationSource;
     }
   }
 
@@ -147,9 +168,25 @@ export function normalizeAddressFields(
   return { ok: true, value };
 }
 
-/** numeric(10,7): siete decimales, igual que la columna. */
-export function roundCoordinate(n: number): number {
-  return Number(n.toFixed(7));
+function coordinateViolation(issue: CoordinateIssue): AddressViolation {
+  switch (issue) {
+    case 'COORDINATES_PAIR':
+      return violation(
+        'coordinates',
+        'COORDINATES_PAIR',
+        'latitude y longitude deben enviarse juntas o ambas nulas',
+      );
+    case 'LATITUDE_RANGE':
+      return violation('latitude', 'LATITUDE_RANGE', 'latitude: debe estar entre -90 y 90');
+    case 'LONGITUDE_RANGE':
+      return violation('longitude', 'LONGITUDE_RANGE', 'longitude: debe estar entre -180 y 180');
+    case 'COORDINATES_OUTSIDE_GUATEMALA':
+      return violation(
+        'coordinates',
+        'COORDINATES_OUTSIDE_GUATEMALA',
+        'Las coordenadas deben estar dentro de Guatemala',
+      );
+  }
 }
 
 /**

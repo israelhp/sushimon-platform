@@ -3,6 +3,7 @@ import type { Prisma } from '../../generated/prisma/client.js';
 import { AuditService } from '../../audit/audit.service.js';
 import type { Principal } from '../../auth/auth.types.js';
 import { codedException, type ErrorViolation } from '../../common/errors/coded-exception.js';
+import { isLocationSource } from '../../common/geo/coordinates.js';
 import { PrismaService } from '../../database/prisma.service.js';
 import { IdentityService } from '../../identity/identity.service.js';
 import {
@@ -38,6 +39,7 @@ const ADDRESS_SELECT = {
   referenceNote: true,
   latitude: true,
   longitude: true,
+  locationSource: true,
   isDefault: true,
   createdAt: true,
   municipalityId: true,
@@ -100,6 +102,7 @@ export class CustomerAddressesService {
       referenceNote: input.referenceNote,
       latitude: input.latitude,
       longitude: input.longitude,
+      locationSource: input.locationSource,
     });
     const complete = requireComplete(fields);
 
@@ -145,6 +148,7 @@ export class CustomerAddressesService {
           referenceNote: complete.referenceNote,
           latitude: complete.latitude,
           longitude: complete.longitude,
+          locationSource: complete.locationSource,
           isDefault: makeDefault,
         },
         select: ADDRESS_SELECT,
@@ -187,6 +191,13 @@ export class CustomerAddressesService {
           input.referenceNote !== undefined ? input.referenceNote : current.referenceNote,
         latitude: input.latitude !== undefined ? input.latitude : toNumber(current.latitude),
         longitude: input.longitude !== undefined ? input.longitude : toNumber(current.longitude),
+        // Si el punto cambia sin indicar el origen, el origen anterior ya no describe el nuevo punto.
+        locationSource:
+          input.locationSource !== undefined
+            ? input.locationSource
+            : input.latitude !== undefined || input.longitude !== undefined
+              ? null
+              : current.locationSource,
       };
       const fields = normalizeOrThrow(merged);
       const complete = requireComplete(fields);
@@ -224,6 +235,7 @@ export class CustomerAddressesService {
           referenceNote: complete.referenceNote,
           latitude: complete.latitude,
           longitude: complete.longitude,
+          locationSource: complete.locationSource,
         },
         select: ADDRESS_SELECT,
       });
@@ -394,6 +406,7 @@ function normalizeOrThrow(input: {
   referenceNote?: string | null;
   latitude?: number | null;
   longitude?: number | null;
+  locationSource?: string | null;
 }) {
   const result = normalizeAddressFields(input);
   if (!result.ok) throw validationError(result.violations);
@@ -421,6 +434,7 @@ function requireComplete(fields: Partial<NormalizedAddressFields>): NormalizedAd
     referenceNote: fields.referenceNote ?? null,
     latitude: fields.latitude ?? null,
     longitude: fields.longitude ?? null,
+    locationSource: fields.locationSource ?? null,
   };
 }
 
@@ -453,6 +467,10 @@ function toNumber(value: Prisma.Decimal | null): number | null {
   return value === null ? null : value.toNumber();
 }
 
+function toLocationSource(v: string | null): 'GPS' | 'MAP' | 'MANUAL' | null {
+  return isLocationSource(v) ? v : null;
+}
+
 export function toDto(row: AddressRow): CustomerAddressDto {
   return {
     id: row.id,
@@ -464,6 +482,7 @@ export function toDto(row: AddressRow): CustomerAddressDto {
     referenceNote: row.referenceNote,
     latitude: toNumber(row.latitude),
     longitude: toNumber(row.longitude),
+    locationSource: toLocationSource(row.locationSource),
     isDefault: row.isDefault,
     createdAt: row.createdAt.toISOString(),
   };

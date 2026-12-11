@@ -1,7 +1,7 @@
 import type { HttpException } from '@nestjs/common';
 import { globalStaff, scopedStaff } from '../../test/support/staff-context.js';
 import { A, B, coverageHarness, INACTIVE, MISSING } from '../../test/support/coverage-harness.js';
-import { MockPedidosYaCoverageAdapter } from './mock-pedidosya-coverage.adapter.js';
+import { CourierCoverageDouble } from '../../test/support/courier-coverage-double.js';
 
 const MANAGER = globalStaff(['branches.read', 'branches.manage_delivery_zones']);
 const READER = globalStaff(['branches.read']);
@@ -27,7 +27,7 @@ describe('DeliverySettingsService', () => {
       updatedAt: null,
     });
     expect(h.repo.settings.size).toBe(0);
-    const sim = coverageHarness(new MockPedidosYaCoverageAdapter('available'));
+    const sim = coverageHarness(new CourierCoverageDouble('available'));
     expect((await sim.settings.get(READER, A)).pedidosyaIntegrationStatus).toBe('MOCK');
   });
 

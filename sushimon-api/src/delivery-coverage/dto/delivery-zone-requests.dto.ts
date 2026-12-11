@@ -4,6 +4,7 @@ import {
   IsBoolean,
   IsIn,
   IsInt,
+  IsNumber,
   IsOptional,
   IsString,
   IsUUID,
@@ -173,4 +174,20 @@ export class DeliveryCoverageCheckRequest {
   @IsString()
   @MaxLength(ZONE_LABEL_INPUT_MAX)
   zone?: string | null;
+
+  @ApiPropertyOptional({
+    type: Number,
+    minimum: -90,
+    maximum: 90,
+    description:
+      'Punto de entrega YA confirmado por el cliente (con `longitude`; ambos o ninguno; dentro de Guatemala). Sin él PedidosYa no se consulta.',
+  })
+  @IsOptional()
+  @IsNumber()
+  latitude?: number;
+
+  @ApiPropertyOptional({ type: Number, minimum: -180, maximum: 180 })
+  @IsOptional()
+  @IsNumber()
+  longitude?: number;
 }

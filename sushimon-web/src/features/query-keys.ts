@@ -89,6 +89,23 @@ export const queryKeys = {
   deliveryCoverage: {
     all: ['deliveryCoverage'] as const,
     branch: (branchId: string) => ['deliveryCoverage', branchId] as const,
+    /** Cobertura de PedidosYa para UN punto confirmado: otro punto, otra sucursal o otra zona = otra consulta (nada se reutiliza). */
+    point: (
+      branchId: string,
+      municipalityId: string,
+      zone: string | null,
+      latitude: number,
+      longitude: number,
+    ) =>
+      [
+        'deliveryCoverage',
+        branchId,
+        'point',
+        municipalityId,
+        zone ?? '',
+        latitude.toFixed(5),
+        longitude.toFixed(5),
+      ] as const,
     check: (branchId: string, municipalityId: string, zone: string | null) =>
       ['deliveryCoverage', branchId, municipalityId, zone ?? ''] as const,
   },

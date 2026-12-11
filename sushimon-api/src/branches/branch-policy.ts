@@ -1,5 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import type { AuditValues } from '../audit/audit.service.js';
+import { inGuatemalaBox } from '../common/geo/coordinates.js';
 import type { AdminBranchView, BranchPatch, NewBranchData } from './branches.types.js';
 
 /** Normalización y reglas de dominio de sucursales: funciones puras, sin I/O (spec F07 D4/D5). */
@@ -68,6 +69,18 @@ export function assertCoordinatePair(latitude: number | null, longitude: number 
     fail('latitude y longitude deben enviarse juntas (ambas o ninguna)');
 }
 
+/**
+ * Operación solo en Guatemala: un punto NUEVO o MODIFICADO debe caer dentro de Guatemala. Se llama solo cuando el cambio toca las
+ * coordenadas (si no, una sucursal antigua con un punto fuera de la caja no podría ni renombrarse).
+ */
+export function assertCoordinatesInGuatemala(
+  latitude: number | null,
+  longitude: number | null,
+): void {
+  if (latitude !== null && longitude !== null && !inGuatemalaBox(latitude, longitude))
+    fail('latitude y longitude deben estar dentro de Guatemala');
+}
+
 export interface CreateBranchInput {
   code: string;
   name: string;
@@ -82,6 +95,7 @@ export function normalizeCreate(input: CreateBranchInput): NewBranchData {
   const latitude = normalizeCoordinate(input.latitude ?? null, 'latitude');
   const longitude = normalizeCoordinate(input.longitude ?? null, 'longitude');
   assertCoordinatePair(latitude, longitude);
+  assertCoordinatesInGuatemala(latitude, longitude);
   return {
     code: normalizeCode(input.code),
     name: normalizeName(input.name),

@@ -28,7 +28,7 @@ import { PrismaService } from '../src/database/prisma.service.js';
 import { DeliveryCoverageRepository } from '../src/delivery-coverage/delivery-coverage.repository.js';
 import { DeliveryCoverageService } from '../src/delivery-coverage/delivery-coverage.service.js';
 import { DeliveryZonesService } from '../src/delivery-coverage/delivery-zones.service.js';
-import { MockPedidosYaCoverageAdapter } from '../src/delivery-coverage/mock-pedidosya-coverage.adapter.js';
+import { CourierCoverageDouble } from './support/courier-coverage-double.js';
 import { OwnDeliveryCoverageService } from '../src/delivery-coverage/own-delivery-coverage.service.js';
 import { UnavailableIntegrationAdapter } from '../src/delivery-coverage/unavailable-integration.adapter.js';
 import { IdentityService } from '../src/identity/identity.service.js';
@@ -237,7 +237,7 @@ describe.skipIf(!url || !ready)('Cotización de checkout contra PostgreSQL real'
     const mocked = new DeliveryCoverageService(
       coverageRepo,
       own,
-      new MockPedidosYaCoverageAdapter('available'),
+      new CourierCoverageDouble('available'),
       3000,
     );
     const build = (port: BranchAvailabilityPort, coverage: DeliveryCoverageService) =>

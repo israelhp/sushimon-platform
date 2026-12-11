@@ -348,6 +348,8 @@ model CustomerAddress {
   referenceNote  String?      @map("reference_note")
   latitude       Decimal?     @db.Decimal(10, 7)
   longitude      Decimal?     @db.Decimal(10, 7)
+  /// 0027. GPS | MAP | MANUAL (CHECK). NULL = sin dato (anterior a 0027 o sin coordenadas).
+  locationSource String?      @map("location_source")
   isDefault      Boolean      @default(false) @map("is_default")
   createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
   customer       Customer     @relation(fields: [customerId], references: [id], onDelete: Cascade)
@@ -588,6 +590,7 @@ model Order {
   payment                 Payment?
   paymentEvents           PaymentEvent[]
   delivery                Delivery?
+  courierShipments        CourierShipment[]
 
   @@index([branchId, status, placedAt(sort: Desc)], map: "orders_branch_status_placed_idx")
   @@map("orders")
@@ -603,6 +606,8 @@ model OrderAddress {
   referenceNote    String?  @map("reference_note")
   latitude         Decimal? @db.Decimal(10, 7)
   longitude        Decimal? @db.Decimal(10, 7)
+  /// 0027. GPS | MAP | MANUAL (CHECK). NULL = sin dato.
+  locationSource   String?  @map("location_source")
   order            Order    @relation(fields: [orderId], references: [id], onDelete: Restrict, onUpdate: Cascade)
 
   @@map("order_addresses")
@@ -861,5 +866,55 @@ model DeliveryStatusHistory {
   @@index([deliveryId, changedAt, id], map: "delivery_status_history_delivery_idx")
   // delivery_status_history_rider_idx es PARCIAL (WHERE rider_id IS NOT NULL): solo en SQL (0022).
   @@map("delivery_status_history")
+  @@schema("app")
+}
+
+/// F29 (0026, ADR-0038). Envíos de PedidosYa Courier SOLO TEST: `isTest` es siempre true (CHECK courier_shipments_test_only_chk).
+/// Un id (estimateId / externalShippingId) figura aquí SOLO si la respuesta del proveedor traía isTest=true: es el registro de
+/// procedencia TEST que consulta el cliente. state (interno): PENDING | ESTIMATED | CREATED | CANCELLED | FAILED (CHECK).
+/// Índices únicos PARCIALES (estimate_id, external_shipping_id, «un activo por pedido»), el guard (inmutables, pedido DELIVERY +
+/// PEDIDOSYA) y el CHECK de coherencia viven solo en SQL. Sin @updatedAt: lo fija el trigger.
+model CourierShipment {
+  id                 String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  orderId            String                @map("order_id") @db.Uuid
+  provider           String                @default("PEDIDOSYA")
+  isTest             Boolean               @default(true) @map("is_test")
+  referenceId        String                @unique(map: "courier_shipments_reference_id_key") @map("reference_id")
+  state              String                @default("PENDING")
+  estimateId         String?               @map("estimate_id")
+  externalShippingId String?               @map("external_shipping_id")
+  confirmationCode   String?               @map("confirmation_code")
+  /// Estado del proveedor tal cual; no se interpreta.
+  providerStatus     String?               @map("provider_status")
+  /// Código PROPIO del último error (PedidosYaErrorCode); nunca texto del proveedor.
+  lastErrorCode      String?               @map("last_error_code")
+  /// staff_users.id SIN FK.
+  createdBy          String?               @map("created_by") @db.Uuid
+  createdAt          DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime              @default(now()) @map("updated_at") @db.Timestamptz(6)
+  order              Order                 @relation(fields: [orderId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  operations         CourierOperationLog[]
+
+  @@index([orderId, createdAt(sort: Desc)], map: "courier_shipments_order_idx")
+  @@map("courier_shipments")
+  @@schema("app")
+}
+
+/// F29 (0026). Registro SOLO-AÑADIR (trigger) de cada operación hacia PedidosYa, incluidas las bloqueadas por guardas.
+/// Sin cuerpos ni PII: operation (id del registro de operaciones), outcome (OK o PedidosYaErrorCode) y estado HTTP.
+model CourierOperationLog {
+  id         String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  shipmentId String?          @map("shipment_id") @db.Uuid
+  operation  String
+  outcome    String
+  httpStatus Int?             @map("http_status")
+  /// staff_users.id SIN FK; NULL = sistema.
+  actorId    String?          @map("actor_id") @db.Uuid
+  createdAt  DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  shipment   CourierShipment? @relation(fields: [shipmentId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  // courier_operation_log_shipment_idx es PARCIAL (WHERE shipment_id IS NOT NULL): solo en SQL (0026).
+  @@index([createdAt(sort: Desc)], map: "courier_operation_log_created_idx")
+  @@map("courier_operation_log")
   @@schema("app")
 }

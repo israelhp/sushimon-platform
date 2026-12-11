@@ -388,12 +388,27 @@ export const updateAdminBranchDeliverySettings: Handler = (req): BranchDeliveryS
 export const checkDeliveryCoverage: Handler = (req): DeliveryCoverageCheckResponse => {
   const raw = rawBody(req);
   const problems: string[] = [];
-  unknownKeys(raw, ['branchId', 'municipalityId', 'zone'], problems); // un `fee`/`total` del cliente => 400
+  unknownKeys(raw, ['branchId', 'municipalityId', 'zone', 'latitude', 'longitude'], problems); // un `fee`/`total` del cliente => 400
   if (typeof raw.branchId !== 'string' || !raw.branchId) problems.push('branchId: obligatorio');
   if (typeof raw.municipalityId !== 'string' || !raw.municipalityId) {
     problems.push('municipalityId: obligatorio');
   }
   const zone = labelOf(raw.zone, problems);
+  // Punto de entrega confirmado (como la API real): ambos o ninguno, numéricos y dentro de Guatemala. Aquí solo se valida la forma;
+  // la cobertura simulada sigue dependiendo del escenario (la web no calcula cobertura con coordenadas).
+  const hasLat = raw.latitude !== undefined;
+  const hasLng = raw.longitude !== undefined;
+  if (hasLat !== hasLng) problems.push('coordinates: latitude y longitude deben enviarse juntas');
+  else if (hasLat) {
+    const { latitude: la, longitude: lo } = raw;
+    if (
+      typeof la !== 'number' ||
+      typeof lo !== 'number' ||
+      !(la >= 13.5 && la <= 18 && lo >= -92.5 && lo <= -88)
+    ) {
+      problems.push('coordinates: deben ser números dentro de Guatemala');
+    }
+  }
   if (problems.length) badRequest(problems);
   const label = normalized(zone);
   const branchId = raw.branchId as string;

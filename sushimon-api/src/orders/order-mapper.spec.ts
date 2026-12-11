@@ -24,6 +24,7 @@ const order: NewOrder = {
     referenceNote: null,
     latitude: 14.6,
     longitude: -90.5,
+    locationSource: 'MAP',
   },
   lines: [
     {

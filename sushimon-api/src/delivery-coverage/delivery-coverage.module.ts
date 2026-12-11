@@ -1,8 +1,10 @@
-import { Logger, Module } from '@nestjs/common';
+import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AuditModule } from '../audit/audit.module.js';
 import { BranchesModule } from '../branches/branches.module.js';
-import { isMockAllowedNodeEnv, type Env } from '../config/env.js';
+import type { Env } from '../config/env.js';
+import { PedidosYaClient } from '../pedidosya/pedidosya.client.js';
+import { PedidosYaModule } from '../pedidosya/pedidosya.module.js';
 import {
   AdminDeliverySettingsController,
   AdminDeliveryZonesController,
@@ -13,27 +15,26 @@ import { DeliveryCoverageRepository } from './delivery-coverage.repository.js';
 import { DELIVERY_COVERAGE_PORT, DeliveryCoverageService } from './delivery-coverage.service.js';
 import { DeliverySettingsService } from './delivery-settings.service.js';
 import { DeliveryZonesService } from './delivery-zones.service.js';
-import { MockPedidosYaCoverageAdapter } from './mock-pedidosya-coverage.adapter.js';
 import { OwnDeliveryCoverageService } from './own-delivery-coverage.service.js';
+import { PedidosYaCoverageAdapter } from './pedidosya-coverage.adapter.js';
 import { PublicDeliveryCoverageController } from './public-delivery-coverage.controller.js';
 import { UnavailableIntegrationAdapter } from './unavailable-integration.adapter.js';
 
-/** Selección del adaptador SOLO por configuración validada. El mock jamás se instancia en producción. */
-export function selectCourierAdapter(config: ConfigService<Env, true>): CourierCoveragePort {
-  const kind = config.get('PEDIDOSYA_COVERAGE_ADAPTER', { infer: true });
-  if (kind !== 'mock') return new UnavailableIntegrationAdapter();
-  // Defensa en profundidad: `validateEnv` ya impide arrancar así (solo NODE_ENV explícito development|test).
-  if (!isMockAllowedNodeEnv(process.env['NODE_ENV'])) {
-    throw new Error(
-      'El adaptador simulado de PedidosYa solo se permite con NODE_ENV=development o test',
-    );
-  }
-  new Logger('DeliveryCoverageModule').warn(
-    'Cobertura de PedidosYa SIMULADA (adaptador mock): los resultados no son reales ni autorizan operaciones',
-  );
-  return new MockPedidosYaCoverageAdapter(
-    config.get('PEDIDOSYA_MOCK_SCENARIO', { infer: true }) ?? 'unknown',
-  );
+/**
+ * Cobertura de PedidosYa: con la integración habilitada y la salida a red permitida (solo TEST, ADR-0038) usa el adaptador
+ * real, que consulta `POST /v3/estimates/coverage` solo con un punto de entrega confirmado; si no, responde `UNKNOWN` sin red.
+ * No existe un adaptador simulado: los dobles de prueba viven solo en `test/support`.
+ */
+export function selectCourierAdapter(
+  config: ConfigService<Env, true>,
+  client: PedidosYaClient,
+): CourierCoveragePort {
+  const live =
+    config.get('PEDIDOSYA_ENABLED', { infer: true }) &&
+    config.get('PEDIDOSYA_ALLOW_EXTERNAL_REQUESTS', { infer: true });
+  return live
+    ? new PedidosYaCoverageAdapter(client, config.get('PEDIDOSYA_PICKUP_CITY', { infer: true }))
+    : new UnavailableIntegrationAdapter();
 }
 
 /**
@@ -41,7 +42,7 @@ export function selectCourierAdapter(config: ConfigService<Env, true>): CourierC
  * (`DeliveryCoverageService`) y `OwnDeliveryCoverageService` para F19/F20. No depende de `branch-schedule`.
  */
 @Module({
-  imports: [AuditModule, BranchesModule],
+  imports: [AuditModule, BranchesModule, PedidosYaModule],
   controllers: [
     AdminDeliveryZonesController,
     AdminDeliverySettingsController,
@@ -56,7 +57,7 @@ export function selectCourierAdapter(config: ConfigService<Env, true>): CourierC
     { provide: DELIVERY_COVERAGE_PORT, useExisting: DeliveryCoverageService },
     {
       provide: COURIER_COVERAGE_PORT,
-      inject: [ConfigService],
+      inject: [ConfigService, PedidosYaClient],
       useFactory: selectCourierAdapter,
     },
     {

@@ -1,7 +1,7 @@
 import { ApiProperty } from '@nestjs/swagger';
 
 const MONEY = '^(0|[1-9][0-9]{0,4})\\.[0-9]{2}$';
-const PROVIDER_STATUS = ['BLOCKED_EXTERNAL', 'MOCK', 'LIVE'];
+const PROVIDER_STATUS = ['BLOCKED_EXTERNAL', 'MOCK', 'TEST', 'LIVE'];
 const REASONS = [
   'PROVIDER_DISABLED',
   'INTEGRATION_NOT_CONFIGURED',
@@ -10,6 +10,8 @@ const REASONS = [
   'INVALID_REQUEST',
   'PROVIDER_UNDETERMINED',
   'NO_ZONE_COVERAGE',
+  'COORDINATES_REQUIRED',
+  'BRANCH_COORDINATES_MISSING',
 ];
 
 export class AdminDeliveryZoneDto {

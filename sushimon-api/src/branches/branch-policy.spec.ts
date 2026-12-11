@@ -81,11 +81,23 @@ describe('branch-policy · alta', () => {
     },
   );
 
-  it('acepta coordenadas válidas y en los extremos', () => {
-    expect(normalizeCreate({ ...valid, latitude: 90, longitude: -180 })).toMatchObject({
-      latitude: 90,
-      longitude: -180,
+  it('acepta coordenadas válidas dentro de Guatemala, también en los bordes de la caja', () => {
+    expect(normalizeCreate({ ...valid, latitude: 14.5948, longitude: -90.5126 })).toMatchObject({
+      latitude: 14.5948,
+      longitude: -90.5126,
     });
+    expect(normalizeCreate({ ...valid, latitude: 18, longitude: -92.5 })).toMatchObject({
+      latitude: 18,
+      longitude: -92.5,
+    });
+  });
+
+  it.each([
+    { latitude: 90, longitude: -180 },
+    { latitude: -34.9143, longitude: -56.1814 },
+    { latitude: -90.5126, longitude: 14.5948 },
+  ])('rechaza puntos válidos pero fuera de Guatemala %j', (c) => {
+    expect(() => normalizeCreate({ ...valid, ...c })).toThrow(BadRequestException);
   });
 
   it.each([

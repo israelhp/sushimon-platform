@@ -28,19 +28,30 @@ const ianaTimeZone = z.string().refine((tz) => {
   }
 }, 'debe ser una zona horaria IANA válida (p. ej. America/Guatemala)');
 
-/** Escenarios del adaptador simulado de PedidosYa (F09 D17). */
-export const PEDIDOSYA_MOCK_SCENARIOS = [
-  'available',
-  'unavailable',
-  'unknown',
-  'timeout',
-  'provider_error',
-  'invalid_request',
-] as const;
-export type PedidosYaMockScenario = (typeof PEDIDOSYA_MOCK_SCENARIOS)[number];
-
 const blankToUndefined = (v: unknown): unknown =>
   typeof v === 'string' && v.trim() === '' ? undefined : v;
+
+/** Booleano ESTRICTO desde texto: solo `true` o `false` (nada de `1`, `yes`, `TRUE`…); evita activar flags por error. */
+const strictBool = z.enum(['true', 'false']).transform((v) => v === 'true');
+
+/** Origen exacto del API de PedidosYa Courier: https, sin ruta, sin credenciales ni puerto. */
+function isPedidosYaOrigin(value: string): boolean {
+  try {
+    const u = new URL(value);
+    return (
+      u.protocol === 'https:' &&
+      u.hostname === 'courier-api.pedidosya.com' &&
+      u.port === '' &&
+      u.username === '' &&
+      u.password === '' &&
+      (u.pathname === '/' || u.pathname === '') &&
+      u.search === '' &&
+      u.hash === ''
+    );
+  } catch {
+    return false;
+  }
+}
 
 /** Tope duro de tamaño por archivo (5 MiB): igual que `media_assets_size_chk` de la migración 0015. */
 export const MEDIA_MAX_BYTES_HARD = 5_242_880;
@@ -112,15 +123,50 @@ export const envSchema = z
     ),
 
     /**
-     * Adaptador de cobertura de PedidosYa (F09). `unavailable` (defecto, único válido en producción): sin red,
-     * responde UNKNOWN / BLOCKED_EXTERNAL. `mock`: simulación determinista SOLO para desarrollo y pruebas.
+     * PedidosYa Courier (F29) — POLÍTICA PERMANENTE «TEST ONLY». No existe modo MOCK ni modo producción: los valores que
+     * lo intentarían hacen que la API NO arranque. Producción solo podrá habilitarla el propietario del proyecto con
+     * una autorización expresa y un cambio de código/ADR (ver docs/integrations/pedidosya/security.md).
      */
-    PEDIDOSYA_COVERAGE_ADAPTER: z.preprocess(
+    PEDIDOSYA_ENABLED: z.preprocess(blankToUndefined, strictBool.default(false)),
+    PEDIDOSYA_MODE: z.preprocess(blankToUndefined, z.literal('TEST').default('TEST')),
+    /** Único origen permitido: el de la documentación oficial (no existe un host sandbox separado en v3.json). */
+    PEDIDOSYA_BASE_URL: z.preprocess(
       blankToUndefined,
-      z.enum(['unavailable', 'mock']).default('unavailable'),
+      z
+        .string()
+        .refine(isPedidosYaOrigin, 'debe ser exactamente https://courier-api.pedidosya.com')
+        .default('https://courier-api.pedidosya.com'),
     ),
-    /** Escenario del mock (solo con `PEDIDOSYA_COVERAGE_ADAPTER=mock`; por defecto `unknown`). */
-    PEDIDOSYA_MOCK_SCENARIO: optional(z.enum(PEDIDOSYA_MOCK_SCENARIOS)),
+    /** SECRETO de servidor: nunca en repo, logs, respuestas ni cliente. */
+    PEDIDOSYA_API_TOKEN: optional(z.string().min(8, 'mínimo 8 caracteres')),
+    PEDIDOSYA_IS_TEST: z.preprocess(blankToUndefined, z.literal('true').default('true')),
+    PEDIDOSYA_ALLOW_PRODUCTION: z.preprocess(blankToUndefined, z.literal('false').default('false')),
+    /** Interruptor maestro de salida a red: solo `true` tras verificar TEST con PedidosYa y autorización del desarrollador. */
+    PEDIDOSYA_ALLOW_EXTERNAL_REQUESTS: z.preprocess(blankToUndefined, strictBool.default(false)),
+    PEDIDOSYA_TIMEOUT_MS: z.preprocess(
+      blankToUndefined,
+      z.coerce.number().int().min(1_000).max(30_000).default(10_000),
+    ),
+    /**
+     * Parámetros del paquete y de la ciudad de recogida que el contrato EXIGE y Sushi Mon no guarda por producto/sucursal.
+     * Operación solo en Guatemala. Más adelante podrán pasar a datos de la sucursal/producto (migración).
+     */
+    PEDIDOSYA_PACKAGE_VOLUME_CM3: z.preprocess(
+      blankToUndefined,
+      z.coerce.number().min(1).max(80_840).default(8_000),
+    ),
+    PEDIDOSYA_PACKAGE_WEIGHT_KG: z.preprocess(
+      blankToUndefined,
+      z.coerce.number().min(0.01).max(10).default(2),
+    ),
+    PEDIDOSYA_PICKUP_CITY: z.preprocess(
+      blankToUndefined,
+      z.string().trim().min(2).max(100).default('Guatemala'),
+    ),
+    PEDIDOSYA_MAX_RETRIES: z.preprocess(
+      blankToUndefined,
+      z.coerce.number().int().min(0).max(3).default(2),
+    ),
     /** Tope técnico (ms) del orquestador al consultar el adaptador de PedidosYa; no es un SLA del proveedor. */
     PEDIDOSYA_COVERAGE_TIMEOUT_MS: z.preprocess(
       blankToUndefined,
@@ -201,18 +247,21 @@ export const envSchema = z
     HEALTH_READY_TOKEN: optional(z.string().min(16, 'mínimo 16 caracteres')),
   })
   .superRefine((env, ctx) => {
-    if (env.PEDIDOSYA_MOCK_SCENARIO && env.PEDIDOSYA_COVERAGE_ADAPTER !== 'mock') {
+    if (env.PEDIDOSYA_ENABLED && !env.PEDIDOSYA_API_TOKEN) {
       ctx.addIssue({
         code: 'custom',
-        path: ['PEDIDOSYA_MOCK_SCENARIO'],
-        message: 'solo es válido con PEDIDOSYA_COVERAGE_ADAPTER=mock',
+        path: ['PEDIDOSYA_API_TOKEN'],
+        message: 'es obligatorio con PEDIDOSYA_ENABLED=true',
       });
     }
-    if (env.NODE_ENV === 'production' && env.PEDIDOSYA_COVERAGE_ADAPTER === 'mock') {
+    if (
+      env.PEDIDOSYA_ALLOW_EXTERNAL_REQUESTS &&
+      !(env.PEDIDOSYA_ENABLED && env.PEDIDOSYA_API_TOKEN)
+    ) {
       ctx.addIssue({
         code: 'custom',
-        path: ['PEDIDOSYA_COVERAGE_ADAPTER'],
-        message: 'el adaptador simulado no se permite en producción',
+        path: ['PEDIDOSYA_ALLOW_EXTERNAL_REQUESTS'],
+        message: 'exige PEDIDOSYA_ENABLED=true y PEDIDOSYA_API_TOKEN',
       });
     }
     mediaIssues(env).forEach((issue) => ctx.addIssue({ code: 'custom', ...issue }));
@@ -367,14 +416,8 @@ export function validateEnv(raw: Record<string, unknown>): Env {
     const detail = parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ');
     throw new Error(`Configuración de entorno inválida: ${detail}`);
   }
-  // El mock exige NODE_ENV EXPLÍCITO en development|test: un NODE_ENV ausente (que aquí se resuelve a `development`
-  // por defecto), vacío o desconocido no basta. No cambia el default de NODE_ENV para el resto de la app.
-  if (parsed.data.PEDIDOSYA_COVERAGE_ADAPTER === 'mock' && !isMockAllowedNodeEnv(raw['NODE_ENV'])) {
-    throw new Error(
-      'Configuración de entorno inválida: PEDIDOSYA_COVERAGE_ADAPTER: el adaptador simulado solo se permite con NODE_ENV=development o test explícito',
-    );
-  }
-  // Igual para el almacenamiento simulado de medios (F14).
+  // El almacenamiento simulado de medios (F14) exige NODE_ENV EXPLÍCITO en development|test: un NODE_ENV ausente (que
+  // aquí se resuelve a `development` por defecto), vacío o desconocido no basta.
   if (parsed.data.MEDIA_STORAGE_ADAPTER === 'mock' && !isMockAllowedNodeEnv(raw['NODE_ENV'])) {
     throw new Error(
       'Configuración de entorno inválida: MEDIA_STORAGE_ADAPTER: el almacenamiento simulado solo se permite con NODE_ENV=development o test explícito',

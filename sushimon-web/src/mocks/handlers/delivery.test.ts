@@ -392,6 +392,33 @@ describe('F09 configuración por sucursal', () => {
   });
 });
 
+describe('F09 cobertura con punto de entrega confirmado (regresión: el mock rechazaba latitude/longitude)', () => {
+  const point = { latitude: 14.6349, longitude: -90.5069 };
+  const withPoint = (h: ReturnType<typeof createHarness>, extra: Record<string, unknown>) =>
+    coverage.checkDeliveryCoverage(h.client, {
+      branchId: 'sucursal-1',
+      municipalityId: GUATEMALA,
+      ...extra,
+    } as never);
+
+  it('acepta latitud y longitud válidas de Guatemala (antes devolvía 400 por propiedades desconocidas)', async () => {
+    const h = admin();
+    const r = await withPoint(h, point);
+    expect(r.providers.PEDIDOSYA).toBeDefined();
+  });
+
+  it.each([
+    [{ latitude: 14.6 }],
+    [{ longitude: -90.5 }],
+    [{ latitude: '14.6', longitude: -90.5 }],
+    [{ latitude: -34.9, longitude: -56.2 }],
+    [{ ...point, fee: 1 }],
+  ])('rechaza %j con 400', async (extra) => {
+    const h = admin();
+    await expect(withPoint(h, extra)).rejects.toMatchObject({ status: 400 });
+  });
+});
+
 describe('F09 cobertura: prioridad D8 y flag apagado', () => {
   it('zona específica > cobertura general; la tarifa sale de la zona (string)', async () => {
     const h = admin();

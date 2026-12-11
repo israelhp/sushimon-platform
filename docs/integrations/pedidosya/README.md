@@ -1,6 +1,8 @@
 # PedidosYa Courier
 
-**Estado**: `AWAITING_DOCUMENTATION` (pendiente de documentación, credenciales y ambiente de pruebas).
+**Estado**: `TEST_ONLY` (ADR-0038). Documentación oficial `v3.json` disponible; **solo modalidad TEST** hasta que el propietario autorice producción. Sin modo MOCK. La salida a red está apagada por defecto (`PEDIDOSYA_ALLOW_EXTERNAL_REQUESTS=false`).
+
+> Lee primero **[security.md](security.md)**, [configuration.md](configuration.md) y [endpoints.md](endpoints.md).
 
 ## Propósito y responsabilidades
 
@@ -11,29 +13,18 @@ Segunda modalidad de reparto junto a repartidores propios. El restaurante elige 
 `DeliveryApplicationService → DeliveryProvider → { OwnRiderProvider, PedidosYaProvider }`. El ciclo del pedido no
 depende del JSON del proveedor; las capacidades difieren y no se asume equivalencia 1:1.
 
-## Contrato neutral de cobertura (F09, `specs/008-delivery-zones-coverage`, ADR-0013)
+## Implementado / pendiente
 
-El estado sigue siendo `AWAITING_DOCUMENTATION` / `BLOCKED_EXTERNAL`. F09 solo define el puerto interno `CourierCoveragePort`
-(`{ provider: 'PEDIDOSYA', status: AVAILABLE|UNAVAILABLE|UNKNOWN, integrationStatus, reason? }`), separado de la cotización, y dos adaptadores:
-`UnavailableIntegrationAdapter` (defecto y producción: siempre `UNKNOWN`) y `MockPedidosYaCoverageAdapter` (`MOCK_READY`, solo desarrollo/pruebas,
-la API no arranca con él en `NODE_ENV=production`). No asume endpoints, payloads, tarifas, tiempos ni estados del proveedor; timeout o error ⇒
-`UNKNOWN`. El adaptador real y su política de caché/reintentos corresponden a F29.
-
-## A confirmar con la documentación oficial (no asumido)
-
-Cotización · solicitud de courier · identificadores externos · confirmación de asignación · seguimiento (webhooks o
-polling) · cancelación y sus condiciones · estados del proveedor · costo estimado vs. final · errores · reintentos ·
-idempotencia · autenticación y firma de webhooks.
-
-## Datos pendientes
-
-Credenciales sandbox/producción · contrato comercial (tarifas) · límites/SLAs · formato de estados · política de diferencias de costo.
+- **Implementado (F29, fase 1):** configuración validada, registro cerrado de operaciones, cliente HTTP único con guardas TEST ONLY (`sushimon-api/src/pedidosya`), retiro del adaptador simulado de cobertura. El puerto `CourierCoveragePort` (F09) se conserva; la cobertura responde `UNKNOWN` mientras `checkCoverage` esté bloqueada.
+- **Implementado (F29, fase 2):** migración `0026_courier_shipments` (**propuesta, sin aplicar y sin validar contra un PostgreSQL real**), modelos Prisma, repositorio de envíos, registro de ids TEST respaldado por BD (falla cerrado), registro de operaciones (incluye las bloqueadas por guardas) y `referenceId` determinista `SMT-<pedido>-<intento>`.
+- **Implementado (F29, fase 3a):** mapeo de pedido a solicitud (sin datos personales del cliente) y servicio `CourierShipmentsService` (cotizar, confirmar, cancelar) con reserva previa en BD; ver [shipping-mapping.md](shipping-mapping.md). Sin controladores ni llamadas externas todavía.
+- **Verificado en TEST (2026-12-09):** el token es válido, **hay cobertura en el centro de Ciudad de Guatemala**, y la cotización llega hasta la validación de horario de la flota (`TEMPORARILY_CLOSED`). Pendiente confirmar la moneda de las tarifas dentro del horario. Detalle en ADR-0038 (adenda).
+- **Pendiente:** endpoints del backoffice (contrato OpenAPI + permisos), receptor de webhooks (los callbacks llegan con las cabeceras `Authorization` y `x-api-key`), auditoría de operaciones, integración con checkout/backoffice, retirada de los mocks de PedidosYa en `sushimon-web`, y verificación con PedidosYa de que el token solo opera en TEST.
+- **Decisión abierta:** un envío TEST no despacha repartidor real. Los pedidos reales de clientes no deben depender de PedidosYa mientras sea TEST ONLY.
 
 ## Seguridad y pruebas
 
-Secretos solo en gestor de secretos; verificar firma de webhooks; auditar eventos externos (`gap B4`). Estrategia: mock
-(`MOCK_READY`) → sandbox → producción aprobada. Hoy: solo UI mock rotulada “Simulación” (cotización, asignación,
-cambios de estado, errores del proveedor, repartidores propios ocupados, entrega completada, regreso a sucursal).
+Ver [security.md](security.md). Pruebas unitarias con `fetch` aislado (sin red); las pruebas externas solo sobre operaciones verificadas como TEST y con autorización explícita caso por caso.
 
 ## Errores y reintentos
 

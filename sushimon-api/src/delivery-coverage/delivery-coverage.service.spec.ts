@@ -2,8 +2,10 @@ import type { HttpException } from '@nestjs/common';
 import { A, coverageHarness, INACTIVE, MISSING } from '../../test/support/coverage-harness.js';
 import { MUN_MIXCO, MUN_MISSING } from '../../test/support/fake-coverage-repo.js';
 import type { CourierCoveragePort } from './courier-coverage.port.js';
-import { MockPedidosYaCoverageAdapter } from './mock-pedidosya-coverage.adapter.js';
-import type { PedidosYaMockScenario } from '../config/env.js';
+import {
+  CourierCoverageDouble,
+  type CoverageDoubleScenario,
+} from '../../test/support/courier-coverage-double.js';
 
 async function failure(p: Promise<unknown>): Promise<HttpException> {
   try {
@@ -16,7 +18,7 @@ async function failure(p: Promise<unknown>): Promise<HttpException> {
 const body = (e: HttpException) =>
   e.getResponse() as { code?: string; violations?: { path: string; code: string }[] };
 
-const mock = (s: PedidosYaMockScenario) => new MockPedidosYaCoverageAdapter(s);
+const mock = (s: CoverageDoubleScenario) => new CourierCoverageDouble(s);
 
 describe('DeliveryCoverageService', () => {
   describe('estado por defecto (integración bloqueada): escenario E', () => {
@@ -58,7 +60,7 @@ describe('DeliveryCoverageService', () => {
 
   describe('escenarios A–G con el mock y zonas propias reales', () => {
     const scenario = async (
-      s: PedidosYaMockScenario,
+      s: CoverageDoubleScenario,
       own: 'off' | 'available' | 'unavailable',
       pedidosyaEnabled = true,
     ) => {
@@ -356,6 +358,104 @@ describe('DeliveryCoverageService', () => {
       h.repo.setSettings(A, { ownDeliveryZonesEnabled: true });
       await h.coverage.check({ branchId: A, municipalityId: MUN_MIXCO, zone: 'Zona 4' });
       expect(h.repo.queries).toEqual({ context: 1, candidates: 1, settings: 0 });
+    });
+  });
+
+  describe('punto de entrega confirmado (selector de ubicación)', () => {
+    const POINT = { latitude: 14.604, longitude: -90.5069 };
+    const spyPort = () => {
+      const seen: unknown[] = [];
+      const port: CourierCoveragePort = {
+        integrationStatus: 'TEST',
+        checkCoverage: (r) => {
+          seen.push(r);
+          return Promise.resolve({
+            provider: 'PEDIDOSYA',
+            status: 'AVAILABLE',
+            integrationStatus: 'TEST',
+          });
+        },
+      };
+      return { seen, port };
+    };
+
+    it('entrega al proveedor el origen (sucursal) y el destino confirmado', async () => {
+      const { seen, port } = spyPort();
+      const h = coverageHarness(port);
+      h.repo.setBranchPoint(A, 14.5948, -90.5126);
+      const r = await h.coverage.check({
+        branchId: A,
+        municipalityId: MUN_MIXCO,
+        destination: POINT,
+      });
+      expect(seen).toEqual([
+        expect.objectContaining({
+          origin: { latitude: 14.5948, longitude: -90.5126 },
+          destination: POINT,
+        }),
+      ]);
+      expect(r.providers.PEDIDOSYA).toMatchObject({
+        coverageStatus: 'AVAILABLE',
+        integrationStatus: 'TEST',
+      });
+    });
+
+    it('sin punto de entrega el destino llega null (el adaptador no consulta a PedidosYa)', async () => {
+      const { seen, port } = spyPort();
+      const h = coverageHarness(port);
+      h.repo.setBranchPoint(A, 14.5948, -90.5126);
+      await h.coverage.check({ branchId: A, municipalityId: MUN_MIXCO });
+      await h.coverage.check({
+        branchId: A,
+        municipalityId: MUN_MIXCO,
+        destination: { latitude: null, longitude: null },
+      });
+      expect(seen).toEqual([
+        expect.objectContaining({ destination: null }),
+        expect.objectContaining({ destination: null }),
+      ]);
+    });
+
+    it('sucursal sin coordenadas => origen null', async () => {
+      const { seen, port } = spyPort();
+      await coverageHarness(port).coverage.check({
+        branchId: A,
+        municipalityId: MUN_MIXCO,
+        destination: POINT,
+      });
+      expect(seen[0]).toMatchObject({ origin: null });
+    });
+
+    it('coordenadas inválidas => 400 COORDINATES_INVALID y NO se consulta a nadie', async () => {
+      for (const bad of [
+        { latitude: 14.6, longitude: null },
+        { latitude: 95, longitude: -90.5 },
+        { latitude: -34.9, longitude: -56.2 },
+      ]) {
+        const { seen, port } = spyPort();
+        const e = await failure(
+          coverageHarness(port).coverage.check({
+            branchId: A,
+            municipalityId: MUN_MIXCO,
+            destination: bad,
+          }),
+        );
+        expect(e.getStatus(), JSON.stringify(bad)).toBe(400);
+        expect(body(e).code).toBe('COORDINATES_INVALID');
+        expect(seen).toEqual([]);
+      }
+    });
+
+    it('redondea el punto a 7 decimales antes de enviarlo', async () => {
+      const { seen, port } = spyPort();
+      await coverageHarness(port).coverage.check({
+        branchId: A,
+        municipalityId: MUN_MIXCO,
+        destination: { latitude: 14.60401234567, longitude: -90.50691234567 },
+      });
+      expect(seen[0]).toMatchObject({
+        destination: { latitude: 14.6040123, longitude: -90.5069123 },
+      });
     });
   });
 });

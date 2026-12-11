@@ -69,8 +69,8 @@ export class CheckoutDeliveryOptionDto {
   @ApiProperty({ type: String, enum: ['AVAILABLE', 'UNAVAILABLE', 'UNKNOWN'] })
   coverageStatus!: 'AVAILABLE' | 'UNAVAILABLE' | 'UNKNOWN';
 
-  @ApiPropertyOptional({ type: String, enum: ['BLOCKED_EXTERNAL', 'MOCK', 'LIVE'] })
-  integrationStatus?: 'BLOCKED_EXTERNAL' | 'MOCK' | 'LIVE';
+  @ApiPropertyOptional({ type: String, enum: ['BLOCKED_EXTERNAL', 'MOCK', 'TEST', 'LIVE'] })
+  integrationStatus?: 'BLOCKED_EXTERNAL' | 'MOCK' | 'TEST' | 'LIVE';
 
   @ApiProperty({ type: Boolean })
   simulated!: boolean;

@@ -1,5 +1,6 @@
 import type { Address, AddressInput, Municipality } from '@/lib/data-access/models';
 import { MAX_ADDRESSES } from '@/features/account/validation';
+import type { LocationValue } from '@/features/location/geo';
 import type { AddressForm } from './checkout-model';
 
 /**
@@ -40,6 +41,8 @@ export function decideSaveAddress(args: {
   isOther: boolean;
   label: AddressInput['label'];
   draft: AddressForm;
+  /** Punto de entrega confirmado: se guarda junto con la dirección (con su origen GPS | MAP | MANUAL). */
+  location?: LocationValue | null;
   addresses: readonly Address[];
   municipalities: readonly Pick<Municipality, 'id' | 'name'>[];
   /** Firma ya guardada en esta sesión de checkout. */
@@ -65,6 +68,13 @@ export function decideSaveAddress(args: {
       zone: draft.zone,
       line: draft.line.trim(),
       references: draft.references.trim(),
+      ...(args.location
+        ? {
+            latitude: args.location.latitude,
+            longitude: args.location.longitude,
+            locationSource: args.location.source,
+          }
+        : {}),
     },
   };
 }
