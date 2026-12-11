@@ -1,6 +1,6 @@
 import { DUMPLINGS, cartV2 } from './support/cart';
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Page } from './support/test';
+import { confirmDeliveryPoint, expect, test, type Page } from './support/test';
 
 /**
  * F17 — Medición de solicitudes `/v1/*` por pantalla con datos SIMULADOS (mock fiel a la semántica del contrato; nada se probó contra la
@@ -311,6 +311,7 @@ async function switchBranch(page: Page, name: string) {
   const sheet = page.getByRole('dialog', { name: 'Pedir ahora' });
   await sheet.getByLabel('Municipio').selectOption({ label: 'Fraijanes' });
   await sheet.getByLabel('Dirección exacta').fill('Calle principal 123');
+  await confirmDeliveryPoint(sheet);
   await expect(
     sheet.getByText(new RegExp(`Entregamos en esta dirección desde ${name}`)),
   ).toBeVisible();
