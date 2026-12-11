@@ -108,6 +108,8 @@ test.describe('favoritos del cliente (mock fiel al servidor)', () => {
     await heart(page, 'California Roll', true).click();
     await expect(list.getByRole('listitem')).toHaveCount(2);
     await expect(page.getByText('2 favoritos')).toBeVisible();
+    // La lista es optimista: el aviso confirma que el borrado ya se guardó antes de recargar.
+    await expect(page.getByText('Quitaste California Roll de tus favoritos')).toBeVisible();
     await page.goto('/cuenta');
     await expect(page.getByRole('link', { name: /Mis favoritos/ })).toContainText('2 productos', {
       timeout: 60_000,
