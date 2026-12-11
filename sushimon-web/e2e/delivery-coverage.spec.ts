@@ -3,8 +3,9 @@ import { confirmDeliveryPoint, expect, test, type Page } from './support/test';
 
 /**
  * F09 · Geografía, zonas propias y cobertura (datos simulados, sin red externa). El mock emula las reglas del servidor
- * (spec 008): normalización de etiqueta, unicidad, prioridad específica > general, tarifa decimal y PedidosYa SIEMPRE
- * `UNKNOWN` (integración bloqueada). La sesión del backoffice es de DEMOSTRACIÓN: la API real decide permisos y alcance.
+ * (spec 008): normalización de etiqueta, unicidad, prioridad específica > general y tarifa decimal. La hoja «Pedir ahora»
+ * decide la cobertura por el punto de entrega (ADR-0013, addendum): el mock cubre con la primera sucursal activa.
+ * La sesión del backoffice es de DEMOSTRACIÓN: la API real decide permisos y alcance.
  *   CI=1 NEXT_PUBLIC_AUTH_SOURCE=mock NEXT_PUBLIC_DATA_SOURCE=mock pnpm --filter sushimon-web exec playwright test --project=e2e delivery-coverage
  */
 
@@ -30,13 +31,11 @@ async function openDeliverySheet(page: Page) {
     .getByRole('button', { name: /Iniciar pedido/ })
     .first()
     .click();
-  // ADR-0036: la hoja «Pedir ahora» es solo a domicilio; los campos de dirección ya están visibles.
+  // ADR-0036: la hoja «Pedir ahora» es solo a domicilio; el selector de ubicación ya está visible.
   return page.getByRole('dialog', { name: 'Pedir ahora' });
 }
 
-test('admin crea una zona; la tienda comprueba la cobertura y muestra la tarifa del servidor', async ({
-  page,
-}) => {
+test('admin crea una zona propia con tarifa validada', async ({ page }) => {
   test.setTimeout(150_000);
   await enterAs(page, /Ana Lucía Pérez/);
   const dialog = await openDelivery(page, 'Sucursal 2');
@@ -63,83 +62,54 @@ test('admin crea una zona; la tienda comprueba la cobertura y muestra la tarifa 
   await expect(page.locator('.toast', { hasText: 'Zona creada' })).toBeVisible();
   await expect(dialog.getByText('21 zonas', { exact: true })).toBeVisible();
   await expect(dialog.getByText('Q12.50')).toBeVisible();
+});
 
-  // Tienda: departamento → municipio; la comprobación ocurre al completar la selección (no por pulsación).
+test('la tienda comprueba la cobertura del punto confirmado y asigna la sucursal', async ({
+  page,
+}) => {
   const sheet = await openDeliverySheet(page);
-  await expect(sheet.getByText(/Elegí departamento, municipio y zona/)).toBeVisible();
-  await sheet.getByLabel('Municipio').selectOption({ label: 'Palencia' });
+  await expect(sheet.getByLabel('Municipio')).toHaveCount(0);
   await sheet.getByLabel('Dirección exacta').fill('Calle principal 123');
   await confirmDeliveryPoint(sheet);
-  await expect(sheet.getByText('Entregamos en esta dirección desde Sucursal 2.')).toBeVisible();
-  await expect(sheet.getByTestId('coverage-fee')).toHaveText('Q12.50');
-  await expect(sheet.getByText(/Tiempo estimado de entrega/)).toHaveCount(0);
+  await expect(sheet.getByText('¡Llegamos a tu ubicación! Te atiende Sucursal 1.')).toBeVisible();
   await sheet.getByRole('button', { name: 'Ver el menú' }).click();
   await expect(page).toHaveURL(/\/menu$/);
 });
 
-test('sin zona propia PedidosYa queda «por confirmar» (no «sin cobertura»); solo informa, sin ofrecer recoger', async ({
+test('sin confirmar el punto de entrega no se puede continuar; sin ofrecer recoger', async ({
   page,
 }) => {
   const sheet = await openDeliverySheet(page);
-  await sheet.getByLabel('Municipio').selectOption({ label: 'Palencia' });
   await sheet.getByLabel('Dirección exacta').fill('Calle principal 123');
-  await expect(sheet.getByText(/No pudimos confirmar si llegamos a esa dirección/)).toBeVisible();
-  await expect(sheet.getByText('Por ahora no llegamos a esa dirección.')).toHaveCount(0);
   await sheet.getByRole('button', { name: 'Ver el menú' }).click();
-  await expect(page).not.toHaveURL(/\/menu$/);
   await expect(
-    sheet.getByText(/No pudimos confirmar si llegamos a esa dirección/).last(),
+    sheet.getByText('Marcá en el mapa dónde recibís tu pedido para continuar.'),
   ).toBeVisible();
+  await expect(page).not.toHaveURL(/\/menu$/);
   // Sin alternativas: ni recoger en sucursal ni programar.
   await expect(sheet.getByRole('button', { name: /Recoger|Programar/ })).toHaveCount(0);
 });
 
-test('departamento sin municipios cargados: aviso claro y no se puede continuar a domicilio', async ({
-  page,
-}) => {
-  const sheet = await openDeliverySheet(page);
-  await sheet.getByLabel('Departamento').selectOption({ label: 'Escuintla' });
-  await expect(
-    sheet.getByText(
-      'Por ahora solo ofrecemos entrega a domicilio en el departamento de Guatemala.',
-    ),
-  ).toBeVisible();
-  await sheet.getByLabel('Dirección exacta').fill('Calle principal 123');
-  await sheet.getByRole('button', { name: 'Ver el menú' }).click();
-  await expect(page).not.toHaveURL(/\/menu$/);
-});
-
-test('admin desactiva la entrega propia con confirmación y la tienda deja de confirmarla', async ({
-  page,
-}) => {
+test('admin desactiva la entrega propia y PedidosYa con confirmación', async ({ page }) => {
   test.setTimeout(150_000);
   await enterAs(page, /Ana Lucía Pérez/);
-  // Con PedidosYa deshabilitado y la propia apagada en las tres sucursales activas el domicilio queda sin cobertura.
-  for (const branch of ['Sucursal 1', 'Sucursal 2', 'Sucursal 3']) {
-    const dialog = await openDelivery(page, branch);
-    await dialog.getByRole('switch', { name: `Entrega propia en ${branch}` }).click();
-    await page
-      .getByRole('dialog', { name: 'Desactivar la entrega propia' })
-      .getByRole('button', { name: 'Confirmar' })
-      .click();
-    await expect(
-      page.locator('.toast', { hasText: `Entrega propia desactivada en ${branch}` }),
-    ).toBeVisible();
-    await dialog.getByRole('switch', { name: `PedidosYa habilitado en ${branch}` }).click();
-    await page
-      .getByRole('dialog', { name: 'Deshabilitar PedidosYa' })
-      .getByRole('button', { name: 'Confirmar' })
-      .click();
-    await expect(
-      page.locator('.toast', { hasText: `PedidosYa deshabilitado en ${branch}` }),
-    ).toBeVisible();
-  }
-
-  const sheet = await openDeliverySheet(page);
-  await sheet.getByLabel('Zona', { exact: true }).selectOption('10');
-  await sheet.getByLabel('Dirección exacta').fill('6a avenida 10-50');
-  await expect(sheet.getByText('Por ahora no llegamos a esa dirección.')).toBeVisible();
-  await expect(sheet.getByText(/No pudimos confirmar/)).toHaveCount(0);
+  const dialog = await openDelivery(page, 'Sucursal 1');
+  await dialog.getByRole('switch', { name: 'Entrega propia en Sucursal 1' }).click();
+  await page
+    .getByRole('dialog', { name: 'Desactivar la entrega propia' })
+    .getByRole('button', { name: 'Confirmar' })
+    .click();
+  await expect(
+    page.locator('.toast', { hasText: 'Entrega propia desactivada en Sucursal 1' }),
+  ).toBeVisible();
+  await dialog.getByRole('switch', { name: 'PedidosYa habilitado en Sucursal 1' }).click();
+  await page
+    .getByRole('dialog', { name: 'Deshabilitar PedidosYa' })
+    .getByRole('button', { name: 'Confirmar' })
+    .click();
+  await expect(
+    page.locator('.toast', { hasText: 'PedidosYa deshabilitado en Sucursal 1' }),
+  ).toBeVisible();
 });
 
 test('un duplicado se rechaza con un mensaje claro y el formulario sigue abierto', async ({
@@ -179,9 +149,8 @@ test('accesibilidad: cobertura en la hoja de pedido y formulario de zona sin vio
 }) => {
   test.setTimeout(150_000);
   const sheet = await openDeliverySheet(page);
-  await sheet.getByLabel('Municipio').selectOption({ label: 'Palencia' });
-  await sheet.getByLabel('Dirección exacta').fill('Calle principal 123');
-  await expect(sheet.getByText(/No pudimos confirmar si llegamos a esa dirección/)).toBeVisible();
+  await confirmDeliveryPoint(sheet);
+  await expect(sheet.getByText(/¡Llegamos a tu ubicación!/)).toBeVisible();
   const store = await new AxeBuilder({ page }).include('[role="dialog"]').analyze();
   expect(store.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')).toEqual(
     [],

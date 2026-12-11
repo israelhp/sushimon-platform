@@ -34,7 +34,6 @@ export const test = base.extend({
 
 /** Confirma el punto de entrega de la hoja «Pedir ahora» con el GPS simulado (no depende del mapa de Google). */
 export async function confirmDeliveryPoint(sheet: Locator): Promise<void> {
-  await sheet.getByRole('button', { name: 'Marcar ubicación en el mapa' }).click();
   await sheet.getByRole('button', { name: 'Usar mi ubicación actual' }).click();
   await sheet.getByRole('button', { name: 'Confirmar ubicación' }).click();
 }

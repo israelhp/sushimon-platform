@@ -97,6 +97,32 @@ describe('OrderModeSheet (solo a domicilio e inmediato, ADR-0036; cobertura por 
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
 
+  it.each([
+    ['NOT_COVERED', 'Por ahora no llegamos a ese punto de entrega.'],
+    ['UNKNOWN', 'No pudimos comprobar la cobertura ahora. Intentá de nuevo en un momento.'],
+  ])('cobertura %s: avisa con su propio mensaje y no continúa', async (status, message) => {
+    const user = userEvent.setup();
+    const view = await renderStore(<OrderModeSheet />, {
+      wrapClient: (client) =>
+        withShortcuts('mock', <T,>(path: string, o?: RequestOptions) =>
+          path === '/v1/delivery-coverage/point'
+            ? Promise.resolve({ status, branch: null } as T)
+            : client.request<T>(path, o),
+        ),
+    });
+    await act(async () => view.api().shell.openOrderSheet());
+    const dialog = await screen.findByRole('dialog', { name: 'Pedir ahora' });
+    await waitFor(() =>
+      expect(within(dialog).getByRole('button', { name: 'Ver el menú' })).toBeEnabled(),
+    );
+    await user.type(within(dialog).getByLabelText('Dirección exacta'), '6a avenida 10-50');
+    await confirmPoint(dialog, user);
+    expect(await within(dialog).findByText(message)).toBeInTheDocument();
+
+    await user.click(within(dialog).getByRole('button', { name: 'Ver el menú' }));
+    expect(push).not.toHaveBeenCalled();
+  });
+
   it('sucursal cerrada: avisa que no recibe pedidos con la próxima apertura, sin ofrecer programar', async () => {
     const user = userEvent.setup();
     const { dialog } = await openSheet('branch-closed');

@@ -302,19 +302,16 @@ async function openMenu(
 
 const searchbox = (page: Page) => page.getByRole('searchbox', { name: 'Buscar en el menú' });
 
-/** ADR-0036: la sucursal sale de la cobertura de la dirección (Fraijanes solo lo cubre Sucursal 2). */
+/** La sucursal sale de la cobertura del punto de entrega (el mock cubre con la primera sucursal activa: Sucursal 1). */
 async function switchBranch(page: Page, name: string) {
   await page
     .getByRole('button', { name: /Cambiar la dirección de entrega/ })
     .first()
     .click();
   const sheet = page.getByRole('dialog', { name: 'Pedir ahora' });
-  await sheet.getByLabel('Municipio').selectOption({ label: 'Fraijanes' });
   await sheet.getByLabel('Dirección exacta').fill('Calle principal 123');
   await confirmDeliveryPoint(sheet);
-  await expect(
-    sheet.getByText(new RegExp(`Entregamos en esta dirección desde ${name}`)),
-  ).toBeVisible();
+  await expect(sheet.getByText(new RegExp(`Te atiende ${name}`))).toBeVisible();
   await sheet.getByRole('button', { name: /Ver (el )?menú/ }).click();
   await expect(sheet).toBeHidden();
 }
@@ -401,16 +398,16 @@ test.describe('F17 · UX de búsqueda y ficha (mock fiel)', () => {
   test('cambio de sucursal sin mezclar: en la búsqueda no queda ninguna tarjeta ni precio de la sucursal anterior', async ({
     page,
   }) => {
-    await openMenu(page, 'light', 'sucursal-1');
+    await openMenu(page, 'light', 'sucursal-2');
     await searchbox(page).fill('dynamita');
     await expect(page.getByRole('heading', { name: 'Resultados para «dynamita»' })).toBeVisible();
-    await expect(page.getByText('Resultados en Sucursal 1')).toBeVisible();
-    await expect(page.getByText('Q82').first()).toBeVisible();
-    await switchBranch(page, 'Sucursal 2');
-    // El campo sigue montado y con su texto; los resultados son los de la sucursal 2.
-    await expect(searchbox(page)).toHaveValue('dynamita');
     await expect(page.getByText('Resultados en Sucursal 2')).toBeVisible();
     await expect(page.getByText('Q86').first()).toBeVisible();
-    await expect(page.getByText('Q82')).toHaveCount(0);
+    await switchBranch(page, 'Sucursal 1');
+    // El campo sigue montado y con su texto; los resultados son los de la sucursal 1.
+    await expect(searchbox(page)).toHaveValue('dynamita');
+    await expect(page.getByText('Resultados en Sucursal 1')).toBeVisible();
+    await expect(page.getByText('Q82').first()).toBeVisible();
+    await expect(page.getByText('Q86')).toHaveCount(0);
   });
 });
