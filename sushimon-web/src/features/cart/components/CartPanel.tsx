@@ -11,7 +11,6 @@ import { Skeleton } from '@/components/ui/Skeleton';
 import { useToast } from '@/components/ui/Toast';
 import type { ContinueBlocker } from '@/lib/cart-rules';
 import { STORE_ROUTES } from '@/features/store-shell/nav';
-import { useOrderSheet } from '@/features/store-shell/store-shell-context';
 import { useCart, useCartActions, useCartNotice } from '../cart-context';
 import { useEditLine } from '../use-edit-line';
 import { UndoRow, useUndoRemove } from '../use-undo-remove';
@@ -72,7 +71,6 @@ export function CartPanelBody({
   const t = useTranslations();
   const cart = useCart();
   const { notify } = useToast();
-  const orderSheet = useOrderSheet();
   const edit = useEditLine();
   const undo = useUndoRemove();
   const [confirmClear, setConfirmClear] = useState(false);
@@ -127,16 +125,7 @@ export function CartPanelBody({
       {view.blockers.includes('NO_BRANCH') ? (
         <div className="notice notice-warn mx-4 mt-3">
           <TriangleAlert className="mt-0.5 h-[18px] w-[18px] flex-none" aria-hidden="true" />
-          <div className="flex-1">
-            {t('cart.blocked.noBranch')}{' '}
-            <button
-              type="button"
-              className="min-h-[44px] underline"
-              onClick={() => orderSheet.open()}
-            >
-              {t('cart.chooseBranch')}
-            </button>
-          </div>
+          <div className="flex-1">{t('cart.blocked.noBranch')}</div>
         </div>
       ) : null}
       {view.status === 'error' ? (

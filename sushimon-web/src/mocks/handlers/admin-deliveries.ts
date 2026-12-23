@@ -1,4 +1,6 @@
 import type {
+  CourierShipment,
+  CourierShipmentResult,
   AdminDelivery,
   AdminDeliveryCommandResult,
   AdminDeliveryEvent,
@@ -303,6 +305,21 @@ const result = (
   transition: { from, to: d.status, event, at, replayed, appliedByMe },
 });
 
+/** ¿El pedido tiene un envío de PedidosYa vivo (simulado)? Como `courier_shipments` en la API (PENDING|ESTIMATED|CREATED). */
+const isCourierActive = (store: MockStore, orderId: string): boolean => {
+  const s = store.courierShipments?.[orderId];
+  return s !== undefined && ['PENDING', 'ESTIMATED', 'CREATED'].includes(s.state);
+};
+
+/** Pedido de PedidosYa que se reparte con motorista propio: pasa a `OWN` (la tarifa que pagó el cliente no cambia). */
+function switchToOwnProvider(store: MockStore, order: DraftOrder): void {
+  const placed = placedOf(store, order.id);
+  if (placed) placed.detail.deliveryProvider = 'OWN';
+  if (order.delivery && order.delivery.provider === 'pedidosya') {
+    order.delivery = { ...order.delivery, provider: 'own' };
+  }
+}
+
 const nextDeliveryId = (list: readonly AdminDeliveryRecord[]) =>
   `delivery-${list.reduce((max, d) => Math.max(max, Number(/(\d+)$/.exec(d.id)?.[1] ?? 0)), 0) + 1}`;
 
@@ -323,7 +340,12 @@ export const createAdminDelivery: Handler = (req): AdminDeliveryCommandResult =>
   const order = draft as DraftOrder;
   if (!canIn(actor, 'deliveries.assign', order.branchId)) forbiddenAction();
   const rule = ruleOrderOf(order, placedOf(req.store, order.id));
-  const violations = orderEligibilityViolations(rule);
+  const courierActive = isCourierActive(req.store, order.id);
+  const violations = orderEligibilityViolations({
+    ...rule,
+    ownEnabled: settingsOf(req.store, order.branchId).ownDeliveryZonesEnabled,
+    courierActive,
+  });
 
   const list = deliveriesOf(req.store, req.scenario);
   const existing = list.find((d) => d.orderId === order.id);
@@ -363,6 +385,7 @@ export const createAdminDelivery: Handler = (req): AdminDeliveryCommandResult =>
     existing.history.push(entryOf('reopened', existing, before, actor, at));
     return result(req, actor, existing, before, 'reopened', at, false, true);
   }
+  if (rule.deliveryProvider === 'PEDIDOSYA') switchToOwnProvider(req.store, order);
   const created: AdminDeliveryRecord = {
     id: nextDeliveryId(list),
     orderId: order.id,
@@ -610,3 +633,64 @@ export const markAdminDeliveryPickedUp: Handler = (req) => run(req, 'mark_picked
 export const markAdminDeliveryDelivered: Handler = (req) => run(req, 'mark_delivered');
 export const returnAdminDeliveryToBranch: Handler = (req) => run(req, 'return_to_branch');
 export const cancelAdminDelivery: Handler = (req) => run(req, 'cancel');
+
+const COURIER_STATUSES = ['accepted', 'preparing', 'ready'];
+
+/** GET /v1/admin/orders/:orderId/courier-shipment — último envío de PedidosYa (TEST) simulado, o `null`. */
+export const getAdminOrderCourierShipment: Handler = (req): CourierShipmentResult => {
+  guard(req);
+  const actor = requireStaff(req, 'deliveries.read');
+  const order = orderOf(req.store, String(req.params['orderId'] ?? ''));
+  if (!order || !canIn(actor, 'deliveries.read', order.branchId)) {
+    problem(404, 'ORDER_NOT_FOUND', 'Pedido no disponible');
+  }
+  return { shipment: req.store.courierShipments?.[(order as DraftOrder).id] ?? null };
+};
+
+/** POST /v1/admin/orders/:orderId/courier-shipment — pide el repartidor (SIMULADO, TEST): nada sale a la red. */
+export const requestAdminOrderCourier: Handler = (req): CourierShipmentResult => {
+  guard(req);
+  const actor = requireStaff(req, 'deliveries.assign');
+  const order = orderOf(req.store, String(req.params['orderId'] ?? ''));
+  if (!order || !canIn(actor, 'deliveries.read', order.branchId)) {
+    problem(404, 'ORDER_NOT_FOUND', 'Pedido no disponible');
+  }
+  const o = order as DraftOrder;
+  if (!canIn(actor, 'deliveries.assign', o.branchId))
+    problem(404, 'ORDER_NOT_FOUND', 'Pedido no disponible');
+  const rule = ruleOrderOf(o, placedOf(req.store, o.id));
+  if (!COURIER_STATUSES.includes(rule.status)) {
+    problem(
+      422,
+      'ORDER_STATUS_NOT_DISPATCHABLE',
+      'El pedido debe estar aceptado, en preparación o listo',
+    );
+  }
+  if (rule.fulfillmentType !== 'DELIVERY' || rule.deliveryProvider !== 'PEDIDOSYA') {
+    problem(422, 'ORDER_NOT_ELIGIBLE', 'El pedido no es una entrega a domicilio PedidosYa vigente');
+  }
+  if (!settingsOf(req.store, o.branchId).pedidosyaEnabled) {
+    problem(422, 'COURIER_DISABLED_FOR_BRANCH', 'PedidosYa está deshabilitado en esta sucursal');
+  }
+  if (isCourierActive(req.store, o.id)) {
+    problem(
+      409,
+      'COURIER_SHIPMENT_ALREADY_ACTIVE',
+      'El pedido ya tiene un envío de PedidosYa activo',
+    );
+  }
+  const at = now(req).toISOString();
+  const shipment: CourierShipment = {
+    id: `courier-${o.id}`,
+    orderId: o.id,
+    state: 'CREATED',
+    isTest: true,
+    referenceId: `SMT-T-${o.id}-1`,
+    confirmationCode: 'SIM-0000',
+    providerStatus: 'CONFIRMED',
+    lastErrorCode: null,
+    createdAt: at,
+  };
+  (req.store.courierShipments ??= {})[o.id] = shipment;
+  return { shipment };
+};

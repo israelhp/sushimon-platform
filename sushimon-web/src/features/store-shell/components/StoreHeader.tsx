@@ -19,7 +19,6 @@ import {
 import { useStoreShell } from '../store-shell-context';
 import { CountBadge } from './CountBadge';
 import { AccountButton } from './AccountButton';
-import { OrderModeButton } from './OrderModeButton';
 
 const navItemClass = (active: boolean) =>
   cn(
@@ -93,7 +92,6 @@ export function StoreHeader() {
         <div className="ml-auto flex min-w-0 items-center justify-end gap-1 min-[400px]:gap-1.5 sm:gap-2 lg:ml-0">
           <LocaleToggle />
           <ThemeToggle />
-          <OrderModeButton className="max-w-[46vw] sm:max-w-[240px]" />
           <AccountButton className="hidden min-[440px]:inline-flex" />
         </div>
       </div>

@@ -56,8 +56,7 @@ describe('StoreHeader', () => {
     );
   });
 
-  it('muestra la cantidad del carrito y "Iniciar pedido" abre la hoja de modo de pedido', async () => {
-    const user = userEvent.setup();
+  it('muestra la cantidad del carrito y no pide dirección en el encabezado', async () => {
     const view = await renderStore(<StoreHeader />);
     await act(async () => {
       view.api().cart.add(cartInput('california-roll', 2));
@@ -67,34 +66,9 @@ describe('StoreHeader', () => {
     expect(
       within(nav).getByRole('button', { name: 'Ver tu pedido, 3 productos' }),
     ).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /Iniciar pedido/ }));
-    expect(view.api().shell.orderSheet).toBe(true);
+    expect(screen.queryByRole('button', { name: /Iniciar pedido/ })).not.toBeInTheDocument();
   });
 
-  it('con el modo elegido muestra «A domicilio» y la dirección elegida', async () => {
-    const view = await renderStore(<StoreHeader />);
-    await act(async () => {
-      view.api().mode.setMode({
-        type: 'delivery',
-        branchId: 'sucursal-1',
-        address: {
-          department: 'Guatemala',
-          municipality: 'Guatemala',
-          zone: '10',
-          line: '6a avenida 10-50',
-          references: '',
-        },
-      });
-    });
-    expect(
-      screen.getByRole('button', {
-        name: 'Cambiar la dirección de entrega: A domicilio 6a avenida 10-50, Guatemala',
-      }),
-    ).toBeInTheDocument();
-  });
-});
-
-describe('MobileNav', () => {
   it('resalta la ruta activa y no marca nada cuando el carrito está abierto', async () => {
     pathname = '/promociones';
     const view = await renderStore(<MobileNav />);

@@ -260,7 +260,7 @@ test.describe('carrito · estados por línea y política de sucursal', () => {
       [MODE_KEY, deliveryMode('sucursal-2')],
     );
     await page.reload();
-    const dialog = page.getByRole('alertdialog', { name: 'Cambiaste de sucursal' });
+    const dialog = page.getByRole('alertdialog', { name: 'Tu dirección la atiende otra sucursal' });
     await expect(dialog).toBeVisible({ timeout: 90_000 });
     await expect(dialog.getByText(/El precio cambió: Q82 → Q86/)).toBeVisible();
     await expect(dialog.getByText(/Se quita: Agotado en esta sucursal/)).toBeVisible();
@@ -280,9 +280,16 @@ test.describe('carrito · estados por línea y política de sucursal', () => {
   test('«Mantener» la sucursal anterior revierte el selector y conserva el carrito', async ({
     page,
   }) => {
-    await seed(page, cartV2('sucursal-1', [DUMPLINGS]), 'sucursal-2');
+    // Con un precio distinto en la otra sucursal se pregunta (sin cambios el carrito pasa solo).
+    await seed(
+      page,
+      cartV2('sucursal-1', [
+        { productId: 'dynamita-roll', name: 'Dynamita Roll', unitCents: 8200 },
+      ]),
+      'sucursal-2',
+    );
     await page.goto('/menu');
-    const dialog = page.getByRole('alertdialog', { name: 'Cambiaste de sucursal' });
+    const dialog = page.getByRole('alertdialog', { name: 'Tu dirección la atiende otra sucursal' });
     await dialog.getByRole('button', { name: /^Mantener / }).click();
     await expect(dialog).toBeHidden();
     const mode = JSON.parse((await page.evaluate((k) => localStorage.getItem(k), MODE_KEY))!);

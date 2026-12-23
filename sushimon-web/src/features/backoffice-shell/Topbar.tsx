@@ -101,7 +101,7 @@ function NotificationsMenu({ newCount }: { newCount: number }) {
   const text = useAdminOrderText();
   const isMock = useDataClient().kind === 'mock';
   // Nuevos = columna `pending` del tablero real (más antiguos primero, como los atiende la cocina).
-  const fresh = feed.groups?.find((g) => g.key === 'nuevo')?.items ?? [];
+  const fresh = feed.board?.columns.find((c) => c.status === 'pending')?.items ?? [];
 
   return (
     <PopoverRoot className="notif-wrap" open={popover.open} onDismiss={popover.close}>

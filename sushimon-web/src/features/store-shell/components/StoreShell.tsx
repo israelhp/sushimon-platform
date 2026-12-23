@@ -14,7 +14,6 @@ import { BranchSelectionGuard } from '@/features/order-mode/branch-selection';
 import { StoreShellProvider, useStoreShell } from '../store-shell-context';
 import { AuthModal } from './AuthModal';
 import { MobileNav } from './MobileNav';
-import { OrderModeSheet } from './OrderModeSheet';
 import { StoreFooter } from './StoreFooter';
 import { StoreHeader } from './StoreHeader';
 
@@ -32,7 +31,7 @@ const ProductSheetHost = dynamic(
 );
 
 /**
- * Overlays globales de la tienda. Se montan una sola vez: carrito, modo de pedido, inicio de sesión
+ * Overlays globales de la tienda. Se montan una sola vez: carrito, inicio de sesión
  * simulado y la ficha de producto (`ProductSheetHost`, punto de montaje del bloque de Menú).
  */
 export function StoreOverlays() {
@@ -44,7 +43,6 @@ export function StoreOverlays() {
       <CartBranchGuard />
       <CartAnnouncer />
       {cartOpen ? <CartDrawer /> : null}
-      <OrderModeSheet />
       <AuthModal />
       {productId ? <ProductSheetHost /> : null}
     </>

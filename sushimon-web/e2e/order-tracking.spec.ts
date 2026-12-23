@@ -129,7 +129,9 @@ test('en inglés: el seguimiento se traduce', async ({ page }) => {
   await expect(page.getByRole('link', { name: 'View order details' })).toBeVisible();
 });
 
-test('entrega propia: «En camino» sin repartidor ni hora estimada', async ({ page }) => {
+test('entrega por PedidosYa (punto): «En camino» sin repartidor ni hora estimada', async ({
+  page,
+}) => {
   await openTracking(page);
   const advance = page.getByRole('button', { name: /siguiente estado|next status/i });
   for (const label of ['Aceptado por la sucursal', 'En preparación', 'Listo, esperando entrega']) {
@@ -140,9 +142,7 @@ test('entrega propia: «En camino» sin repartidor ni hora estimada', async ({ p
   await expect(page.getByTestId('status-label')).toHaveText('En camino');
   const text = (await page.getByTestId('order-tracking').textContent()) ?? '';
   expect(text).not.toMatch(/llega en|aprox\./i);
-  await expect(page.getByTestId('fulfillment-note')).toHaveText(
-    'Entrega a domicilio por la sucursal',
-  );
+  await expect(page.getByTestId('fulfillment-note')).toHaveText('Entrega por proveedor externo');
 });
 
 for (const theme of ['light', 'dark'] as const) {

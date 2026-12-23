@@ -51,7 +51,7 @@ const act = (
   disabledReason: AdminOrderActionState['disabledReason'] = null,
 ): AdminOrderActionState => ({ action, enabled, disabledReason });
 
-describe('groupBoard: 9 columnas del servidor → 6 del prototipo', () => {
+describe('groupBoard: 9 columnas del servidor → 4 del tablero', () => {
   const column = (status: OrderLifecycleStatus, ids: string[], count = ids.length) => ({
     status,
     count,
@@ -77,8 +77,9 @@ describe('groupBoard: 9 columnas del servidor → 6 del prototipo', () => {
   it('conserva el conteo REAL y hasMore aunque haya menos tarjetas', () => {
     const groups = groupBoard(board);
     expect(groups.map((g) => g.key)).toEqual(BOARD_GROUPS.map((g) => g.key));
-    expect(groups[0]).toMatchObject({ key: 'nuevo', count: 5, hasMore: true });
-    expect(groups[0]!.items.map((i) => i.id)).toEqual(['p1', 'p2']);
+    // «Aceptado» une pendientes, aceptados y en preparación (no hay columnas «Nuevo» ni «Preparación»).
+    expect(groups[0]).toMatchObject({ key: 'aceptado', count: 6, hasMore: true });
+    expect(groups[0]!.items.map((i) => i.id).sort()).toEqual(['p1', 'p2', 'q1']);
   });
 
   it('Finalizados une las 4 terminales (suma de conteos, más recientes primero)', () => {

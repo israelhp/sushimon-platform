@@ -57,6 +57,7 @@
     "errZone": "Indicá la zona.",
     "closedBadge": "Cerrada",
     "allClosed": "No hay sucursales abiertas en este momento.",
+    "closedOpens": "Estamos cerrados. Abrimos {when}",
     "errZoneInvalid": "La zona debe ser un número del 1 al 25 (no existen la 20, 22 ni 23).",
     "branchesError": "No pudimos cargar las sucursales.",
     "branchRemoved": "La sucursal que habías elegido ya no está disponible. Elegí otra."
@@ -214,7 +215,7 @@
     "verifying": "Verificando precios y disponibilidad…",
     "verifyError": "No pudimos verificar los precios y la disponibilidad.",
     "chooseBranch": "Elegir sucursal",
-    "needBranch": "Elige una sucursal para agregar productos a tu pedido.",
+    "needBranch": "Estamos cargando el menú. Probá de nuevo en un momento.",
     "status": {
       "unavailable": "Agotado en esta sucursal",
       "inactive": "Ya no se vende en esta sucursal",
@@ -249,7 +250,7 @@
     "branchSwitch": {
       "another": "otra sucursal",
       "previousGone": "La sucursal anterior ya no está disponible: elige una de las opciones para seguir.",
-      "title": "Cambiaste de sucursal",
+      "title": "Tu dirección la atiende otra sucursal",
       "intro": "Tu pedido es de {a}. Elegiste {b}. Revisa qué pasa con cada producto.",
       "keeps": "Se mantiene",
       "notSold": "No se vende en esta sucursal",
@@ -416,7 +417,7 @@
     "estimatedTotal": "Total estimado",
     "fixErrors": "Revisá los campos marcados",
     "quote": {
-      "branchOrigin": "Es la sucursal de tu pedido. Si eliges otra, revisaremos tu pedido antes de cambiarla.",
+      "branchOrigin": "La más cercana que llega a tu dirección.",
       "title": "Importes de tu pedido",
       "simulation": "Simulación: los importes los calcula un servidor simulado. No se crea ningún pedido ni cobro real.",
       "coverageLater": "Verificamos la cobertura y la tarifa de envío con tu dirección en el paso Envío.",
@@ -521,8 +522,7 @@
       "liveTotal": "Total actualizado: {a}",
       "liveError": "Error: no se pudo calcular el total.",
       "totalChanged": "Total actualizado: de {from} a {to}",
-      "closedHint": "Elige otra sucursal que esté abierta.",
-      "viewBranches": "Ver sucursales",
+      "closedHint": "Es la sucursal que atiende tu dirección. Probá de nuevo cuando abra.",
       "confirmSoon": "La confirmación del pedido estará disponible próximamente.",
       "couponLine": "Cupón {a}",
       "provider": "Entrega",
@@ -565,6 +565,7 @@
       "liveReceived": "Recibimos tu pedido",
       "realNote": "Tu pedido se registra de verdad. El pago se coordina con el restaurante: aún no se cobra nada.",
       "confirmReason": "Actualizando la cotización para poder confirmar tu pedido.",
+      "confirmUnavailable": "No podemos confirmar tu pedido en este momento. Intentá de nuevo en unos minutos.",
       "blockedGeneric": "Revisa los productos y la entrega de tu pedido."
     }
   },
@@ -636,7 +637,8 @@
       "add": "Marcar ubicación en el mapa",
       "change": "Cambiar ubicación",
       "remove": "Quitar",
-      "confirmed": "Ubicación confirmada"
+      "confirmed": "Ubicación confirmada",
+      "pending": "Punto sin confirmar"
     },
     "coverage": {
       "checking": "Verificando si PedidosYa llega a este punto…",
@@ -2362,6 +2364,18 @@
         "notReady": "Solo se despachan pedidos que están listos para despacho.",
         "pickup": "Este pedido es para recoger en tienda; no lleva repartidor.",
         "active": "Este pedido ya tiene un repartidor en curso."
+      },
+      "real": {
+        "subtitle": "{branch}",
+        "testNote": "Entorno de prueba: el repartidor se solicita en el entorno TEST de PedidosYa; no llega ningún repartidor real.",
+        "alreadyRequested": "Ya se pidió el repartidor de PedidosYa (código {code}).",
+        "courierOption": "Solicitar repartidor de PedidosYa",
+        "courierText": "Se cotiza y confirma el envío en PedidosYa (prueba). Al cliente se le mantiene la tarifa que ya pagó.",
+        "ownOption": "Asignar motorista de Sushimon",
+        "ownText": "Crea la entrega y eliges a uno de tus motoristas disponibles. El pedido pasa a reparto propio y la tarifa no cambia.",
+        "ownOff": "El reparto propio está desactivado en {branch}: solo se puede solicitar el repartidor de PedidosYa. Se activa en Sucursales, en la configuración de reparto.",
+        "toastCourier": "Repartidor de PedidosYa solicitado para {order} (prueba, código {code}).",
+        "error": "No se pudo despachar: {message}"
       }
     },
     "branches": {
@@ -3342,25 +3356,19 @@
         },
         "board": {
           "groups": {
-            "nuevo": "Nuevo",
             "aceptado": "Aceptado",
-            "preparacion": "Preparación",
             "listo": "Listo",
             "en_camino": "En camino",
             "finalizados": "Finalizados"
           },
           "hints": {
-            "nuevo": "Acéptalos o recházalos",
-            "aceptado": "Pasan a cocina",
-            "preparacion": "En la cocina",
+            "aceptado": "Por aceptar y en la cocina",
             "listo": "Esperan al cliente o al reparto",
             "en_camino": "Con el repartidor",
             "finalizados": "Últimas 24 horas"
           },
           "empties": {
-            "nuevo": "Sin pedidos nuevos",
-            "aceptado": "Nada por iniciar",
-            "preparacion": "Cocina libre",
+            "aceptado": "Nada por atender",
             "listo": "Nada por entregar",
             "en_camino": "Nadie en ruta",
             "finalizados": "Aún no hay finalizados"
@@ -3627,7 +3635,8 @@
           "button": "Despachar",
           "creating": "Creando entrega…",
           "hint": "Crea la entrega y abre Entregas para asignar un motorista.",
-          "error": "No se pudo crear la entrega: {message}"
+          "error": "No se pudo crear la entrega: {message}",
+          "hintChoose": "Elige: repartidor de PedidosYa o motorista propio."
         },
         "activeDelivery": {
           "title": "El pedido tiene una entrega abierta",
@@ -4088,6 +4097,8 @@
     "unknownNoBranchPoint": "Todavía no podemos verificar la cobertura en tu zona (las sucursales aún no tienen ubicación configurada).",
     "unknownIntegrationOff": "El servicio de reparto a domicilio no está disponible por ahora.",
     "retry": "Reintentar",
-    "pickPoint": "Marcá en el mapa dónde recibís tu pedido para continuar."
+    "pickPoint": "Marcá en el mapa dónde recibís tu pedido para continuar.",
+    "addressFirst": "Escribí la dirección de entrega para confirmar la ubicación.",
+    "reviewOrder": "Revisar mi pedido"
   }
 }

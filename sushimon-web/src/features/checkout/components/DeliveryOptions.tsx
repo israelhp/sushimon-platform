@@ -10,17 +10,16 @@ import { formatMoney } from '@/lib/format';
 import type { CheckoutData } from '../use-checkout-data';
 
 /**
- * Defensa en profundidad: PedidosYa NUNCA es seleccionable aunque el servidor (o un mock) lo marcara (tarifa al cliente sin política
- * aprobada y integración bloqueada). Solo OWN con `selectable` se puede elegir.
+ * Una opción se puede elegir solo si el servidor la marca `selectable`. PedidosYa lo es únicamente con una entrega por punto
+ * cotizada (tarifa al cliente = cotización del proveedor, TEST, ADR-0013 addendum 2026-12-14); sin cotización viene en `false`.
  */
-export const isSelectable = (option: CheckoutDeliveryOption): boolean =>
-  option.selectable && option.provider !== 'PEDIDOSYA';
+export const isSelectable = (option: CheckoutDeliveryOption): boolean => option.selectable;
 
-/** Estado visible de un proveedor. PedidosYa NUNCA se presenta como «disponible» (tarifa y cobertura sin verificar: BLOCKED_EXTERNAL). */
+/** Estado visible de un proveedor. PedidosYa solo es «disponible» si el servidor lo cotizó (seleccionable y con cobertura). */
 export function optionStatus(
   option: CheckoutDeliveryOption,
 ): 'available' | 'unavailable' | 'unknown' | 'simulated' {
-  if (option.provider === 'PEDIDOSYA') {
+  if (option.provider === 'PEDIDOSYA' && !isSelectable(option)) {
     if (option.simulated || option.integrationStatus === 'MOCK') return 'simulated';
     return option.coverageStatus === 'UNAVAILABLE' ? 'unavailable' : 'unknown';
   }

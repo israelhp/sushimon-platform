@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from './support/test';
-import { DUMPLINGS, cartV2, deliveryMode } from './support/cart';
+import { DUMPLINGS, DELIVERY_POINT, cartV2, deliveryMode } from './support/cart';
 
 /** F19 · Cotización en móvil (Pixel 7, datos SIMULADOS): resumen visible en «Envío», barra inferior con el total del servidor, sin desbordes y objetivos ≥ 44 px. */
 test.skip(({ isMobile }) => !isMobile, 'solo en el proyecto e2e-mobile');
@@ -75,6 +75,7 @@ test('móvil · bloqueo: la barra fija muestra el motivo en una frase, el botón
         when: { kind: 'now' },
         branchId: 'sucursal-1',
         address: null,
+        location: DELIVERY_POINT,
       }),
     ],
   );
@@ -84,7 +85,7 @@ test('móvil · bloqueo: la barra fija muestra el motivo en una frase, el botón
   await expect(visible(/Continuar a entrega/i)).toBeEnabled({ timeout: 90_000 });
   await visible(/Continuar a entrega/i).click();
   await page.locator('#paso-actual').getByRole('button', { name: 'Cambiar' }).nth(1).click();
-  await page.getByLabel('Municipio').selectOption({ label: 'Palencia' });
+  await page.getByLabel('Dirección exacta').fill('Calle 5 sin cotización');
   await visible(/Continuar a envío/i).click();
   await page.getByRole('heading', { level: 1, name: 'Envío' }).waitFor();
   const pay = visible(/Continuar a pago/i);

@@ -1,9 +1,9 @@
-import { act, screen, waitFor } from '@testing-library/react';
+import { act, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { ApiError } from '@/lib/data-access/errors';
 import { createSpyClient } from '@/test/spy-client';
 import { cartInput } from '@/test/cart';
+import { DELIVERY_POINT } from '@/test/delivery-point';
 import { renderStore } from '@/test/store-providers';
 import { CheckoutProvider } from '../checkout-context';
 import { CHECKOUT_STORAGE_KEY } from '../checkout-model';
@@ -47,6 +47,7 @@ async function setup(draft = storedDraft(2)) {
       type: 'delivery',
       branchId: 'sucursal-1',
       address: null,
+      location: DELIVERY_POINT,
     });
     view.api().session.signInCustomer(NEW_USER);
   });
@@ -73,63 +74,16 @@ beforeEach(() => {
   window.sessionStorage.clear();
 });
 
-describe('checkout · guardar la dirección al continuar desde Entrega (F05)', () => {
-  it('con «guardar» marcado, crea la dirección UNA vez (municipio del catálogo real) y avisa; no se repite al ir y volver', async () => {
+describe('checkout · la dirección ya no se guarda al continuar desde Entrega', () => {
+  it('no ofrece «guardar en Mis direcciones» y continuar no crea ninguna dirección (sin municipio no hay qué guardar)', async () => {
     const user = userEvent.setup();
     const { spy } = await setup();
-    await screen.findByRole('checkbox', { name: /Guardar también en Mis direcciones/ });
-    await continueFromDelivery(user);
-
-    await waitFor(() => expect(spy.count('POST', POST_ADDRESS)).toBe(1));
-    expect(await screen.findByText('Dirección guardada en Mis direcciones.')).toBeVisible();
-
-    // Volver a Entrega y continuar otra vez: no se duplica.
-    await user.click(screen.getAllByRole('button', { name: /Volver a/ })[0]!);
-    await continueOnce(user);
-    expect(spy.count('POST', POST_ADDRESS)).toBe(1);
-  });
-
-  it('sin marcar «guardar» no crea nada', async () => {
-    const user = userEvent.setup();
-    const { spy } = await setup();
-    await user.click(
-      await screen.findByRole('checkbox', { name: /Guardar también en Mis direcciones/ }),
-    );
+    await screen.findAllByRole('button', { name: /Continuar a/ });
+    expect(
+      screen.queryByRole('checkbox', { name: /Guardar también en Mis direcciones/ }),
+    ).not.toBeInTheDocument();
     await continueFromDelivery(user);
     await screen.findByRole('heading', { level: 1, name: /Envío/ });
-    expect(spy.count('POST', POST_ADDRESS)).toBe(0);
-  });
-
-  it('si el guardado falla avisa, NO bloquea el checkout y permite reintentar', async () => {
-    const user = userEvent.setup();
-    const { spy } = await setup();
-    const gate = spy.hold('POST', POST_ADDRESS);
-    await screen.findByRole('checkbox', { name: /Guardar también en Mis direcciones/ });
-    await continueFromDelivery(user);
-    await waitFor(() => expect(gate.held()).toBe(true));
-    gate.fail(new ApiError(500, 'INTERNAL', 'x'));
-
-    expect(
-      await screen.findByText(/No pudimos guardar la dirección en Mis direcciones/),
-    ).toBeVisible();
-    // El checkout siguió al paso de Envío.
-    expect(await screen.findByRole('heading', { level: 1, name: /Envío/ })).toBeVisible();
-
-    // Reintento: al volver y continuar, se intenta de nuevo (la firma se liberó).
-    await user.click(screen.getAllByRole('button', { name: /Volver a/ })[0]!);
-    await continueOnce(user);
-    await waitFor(() => expect(spy.count('POST', POST_ADDRESS)).toBe(2));
-    expect(await screen.findByText('Dirección guardada en Mis direcciones.')).toBeVisible();
-  });
-
-  it('con el municipio fuera del catálogo avisa de forma explícita (no silenciosa) y continúa', async () => {
-    const user = userEvent.setup();
-    const draft = JSON.parse(storedDraft(2));
-    draft.address = { ...draft.address, municipality: 'Municipio Inventado', zone: '' };
-    const { spy } = await setup(JSON.stringify(draft));
-    await screen.findByRole('checkbox', { name: /Guardar también en Mis direcciones/ });
-    await continueFromDelivery(user);
-    expect(await screen.findByText(/no encontramos su municipio en el catálogo/)).toBeVisible();
     expect(spy.count('POST', POST_ADDRESS)).toBe(0);
   });
 });

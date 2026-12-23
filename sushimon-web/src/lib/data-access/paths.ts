@@ -89,6 +89,8 @@ export const paths = {
   adminRiderAvailability: (id: string) => `/v1/admin/riders/${seg(id)}/availability`,
   /** F28 (contrato `admin-deliveries`): entregas propias (`deliveries.read|assign|update` + aal2, alcance por sucursal). Sin PATCH ni DELETE. */
   adminDeliveries: () => '/v1/admin/deliveries',
+  adminOrderCourierShipment: (orderId: string) =>
+    `/v1/admin/orders/${seg(orderId)}/courier-shipment`,
   adminDelivery: (id: string) => `/v1/admin/deliveries/${seg(id)}`,
   adminDeliveryAssignOwnRider: (id: string) => `/v1/admin/deliveries/${seg(id)}/assign-own-rider`,
   adminDeliveryUnassignRider: (id: string) => `/v1/admin/deliveries/${seg(id)}/unassign-rider`,

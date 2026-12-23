@@ -8,6 +8,7 @@ import { withShortcuts, type DataClient, type RequestOptions } from '@/lib/data-
 import type { MockScenario } from '@/mocks/scenarios';
 import type { MockStore } from '@/mocks/store';
 import { cartInput } from '@/test/cart';
+import { DELIVERY_POINT } from '@/test/delivery-point';
 import { renderStore } from '@/test/store-providers';
 import { CheckoutPage } from './CheckoutPage';
 
@@ -101,7 +102,12 @@ async function openCheckout(
   });
   await act(async () => {
     for (const [id, qty] of lines) view.api().cart.add(cartInput(id, qty));
-    view.api().mode.setMode({ type: 'delivery', branchId: 'sucursal-1', address: null });
+    view.api().mode.setMode({
+      type: 'delivery',
+      branchId: 'sucursal-1',
+      address: null,
+      location: DELIVERY_POINT,
+    });
   });
   return view;
 }
@@ -144,6 +150,7 @@ const seedDraft = (step: number, payment: 'card' | 'cash' = 'cash') =>
         references: '',
       },
       addressId: 'other',
+      location: DELIVERY_POINT,
       payment,
     }),
   );
@@ -234,10 +241,18 @@ describe('checkout · cotización del servidor (F19)', () => {
     // M1: ni el desglose ni el resumen llevan regiones en vivo propias.
     expect(summary.querySelector('[aria-live], [role="status"]')).toBeNull();
     const body = t.bodies.at(-1)!;
+    // Sin departamento, municipio ni zona: punto confirmado + dirección exacta + contacto del destinatario.
     expect(body.fulfillment).toEqual({
       type: 'DELIVERY',
-      municipalityId: 'mun-guatemala-guatemala',
-      zone: 'Zona 10',
+      deliveryPoint: {
+        addressLine: '6a avenida 10-50, Edificio Demo, apto. 3',
+        referenceNote: 'Portón negro, frente al parque',
+        latitude: 14.6,
+        longitude: -90.5,
+        locationSource: 'GPS',
+        recipientName: 'Cliente Demo',
+        recipientPhone: '5555-1234',
+      },
     });
     expect(body.cart.lines).toEqual([{ productId: 'dumplings', quantity: 2 }]);
     expect(body.clientView?.lines).toEqual([{ index: 0, unitPrice: '53.00' }]);
@@ -341,70 +356,31 @@ describe('checkout · cotización del servidor (F19)', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Entrega' })).toBeInTheDocument();
   });
 
-  it('a domicilio: radios nativos; PedidosYa «Por verificar» deshabilitado, sin tarifa y sin solicitudes; el foco se conserva al recotizar', async () => {
-    const user = userEvent.setup();
+  it('a domicilio: con un punto, PedidosYa es el único proveedor, viene elegido con su tarifa y el foco se conserva al recotizar', async () => {
     const t = tap();
     const view = await openCheckout(t);
-    await toStep3(user);
-    const own = await screen.findByRole('radio', { name: /Entrega propia/ });
-    const py = screen.getByRole('radio', { name: /PedidosYa/ });
-    expect(own).toBeChecked();
-    expect(own).toHaveAttribute('data-status', 'available');
-    expect(py).not.toBeChecked();
-    expect(py).toBeDisabled();
-    expect(py).toHaveAccessibleName(expect.stringContaining('Por verificar'));
-    expect(py).not.toHaveAccessibleName(expect.stringContaining('Disponible'));
-    expect(py).not.toHaveAccessibleName(expect.stringContaining('Tarifa'));
+    await toStep3(userEvent.setup());
+    const py = await screen.findByRole('radio', { name: /PedidosYa/ });
+    expect(screen.queryByRole('radio', { name: /Entrega propia/ })).not.toBeInTheDocument();
+    expect(py).toBeChecked();
+    expect(py).toBeEnabled();
+    expect(py).toHaveAttribute('data-status', 'available');
+    expect(py).toHaveAccessibleName(expect.stringContaining('Tarifa'));
     // M4: el nombre no repite el grupo ni lleva «Seleccionada».
-    expect(own).not.toHaveAccessibleName(expect.stringContaining('Seleccionada'));
+    expect(py).not.toHaveAccessibleName(expect.stringContaining('Seleccionada'));
     const calls = t.bodies.length;
-    await user.click(py);
-    expect(t.bodies.length).toBe(calls);
     // Recalcular (cambia el carrito) con el foco en el radio: las opciones siguen montadas y el foco no se pierde.
     const release = t.hold(calls + 1);
-    own.focus();
+    py.focus();
     await act(async () => view.api().cart.increment(view.api().cart.lines[0]!.lineId));
     await waitFor(() => expect(t.bodies.length).toBe(calls + 1));
-    expect(screen.getByRole('radio', { name: /Entrega propia/ })).toBe(own);
-    expect(own).toHaveFocus();
-    expect(own.closest('fieldset')).toHaveAttribute('aria-busy', 'true');
+    expect(screen.getByRole('radio', { name: /PedidosYa/ })).toBe(py);
+    expect(py).toHaveFocus();
+    expect(py.closest('fieldset')).toHaveAttribute('aria-busy', 'true');
     await act(async () => release());
-    await waitFor(() => expect(own.closest('fieldset')).not.toHaveAttribute('aria-busy'));
-    expect(own).toBeChecked();
-    expect(own).toHaveFocus();
-  });
-
-  it('M5: aunque el servidor marcara PedidosYa como seleccionable, no se puede elegir ni se presenta como disponible', async () => {
-    const user = userEvent.setup();
-    const t = tap({
-      patch: (q) => ({
-        ...q,
-        fulfillment: {
-          ...q.fulfillment,
-          delivery: q.fulfillment.delivery && {
-            ...q.fulfillment.delivery,
-            options: q.fulfillment.delivery.options.map((o) =>
-              o.provider === 'PEDIDOSYA'
-                ? {
-                    ...o,
-                    selectable: true,
-                    coverageStatus: 'AVAILABLE' as const,
-                    customerFee: '10.00',
-                  }
-                : o,
-            ),
-          },
-        },
-      }),
-    });
-    await openCheckout(t);
-    await toStep3(user);
-    const py = await screen.findByRole('radio', { name: /PedidosYa/ });
-    expect(py).toBeDisabled();
-    expect(py).not.toHaveAccessibleName(expect.stringContaining('Tarifa'));
-    expect(py).not.toHaveAccessibleName(expect.stringContaining('Disponible'));
-    expect(screen.queryByText(/integración pendiente de documentación/)).not.toBeInTheDocument();
-    expect(screen.getByText('Entrega con PedidosYa: aún no disponible.')).toBeInTheDocument();
+    await waitFor(() => expect(py.closest('fieldset')).not.toHaveAttribute('aria-busy'));
+    expect(py).toBeChecked();
+    expect(py).toHaveFocus();
   });
 
   it('error de API: mensaje claro, «Continuar» bloqueado con motivo y «Reintentar» recotiza', async () => {
@@ -559,22 +535,15 @@ describe('checkout · cotización del servidor (F19)', () => {
     );
   });
 
-  it('M3: elegir otra sucursal en Envío no cambia el radio hasta confirmar el cambio del carrito; el aviso recibe el foco y bloquea', async () => {
+  it('M3: en Envío la sucursal no se elige; si la del pedido cambia, se avisa, recibe el foco y bloquea', async () => {
     const user = userEvent.setup();
     const t = tap();
     const view = await openCheckout(t);
     await toShipping(user);
     await waitFor(() => expect(total()).toHaveTextContent('Q68.00'));
-    await user.click(screen.getByRole('radio', { name: /Sucursal 2/ }));
-    expect(view.api().mode.mode.branchId).toBe('sucursal-2');
-    expect(screen.getByRole('radio', { name: /Sucursal 1/ })).toHaveAttribute(
-      'aria-checked',
-      'true',
-    );
-    expect(screen.getByRole('radio', { name: /Sucursal 2/ })).toHaveAttribute(
-      'aria-checked',
-      'false',
-    );
+    expect(screen.getByText('La más cercana que llega a tu dirección.')).toBeInTheDocument();
+    expect(screen.queryByRole('radio', { name: /Sucursal/ })).not.toBeInTheDocument();
+    await act(async () => view.api().mode.update({ branchId: 'sucursal-2' }));
     const notice = await screen.findByText(/El carrito es de otra sucursal/);
     expect(notice.closest('[data-focus-error]')).not.toBeNull();
     blockedBtn(/Continuar a pago/i);
@@ -583,8 +552,7 @@ describe('checkout · cotización del servidor (F19)', () => {
     ).toHaveTextContent('Resuelve el cambio de sucursal');
   });
 
-  it('B1: sucursal cerrada con la API real (sin «Programar»): pista «Elige otra sucursal» y botón a la lista', async () => {
-    const user = userEvent.setup();
+  it('B1: sucursal cerrada con la API real (sin «Programar»): solo informa, sin ofrecer otra sucursal', async () => {
     seedDraft(3);
     const t = tap({ kind: 'http' });
     await openCheckout(t, { scenario: 'branch-closed' });
@@ -592,12 +560,11 @@ describe('checkout · cotización del servidor (F19)', () => {
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent('La sucursal está cerrada en este momento');
     expect(within(alert).queryByRole('button', { name: 'Programar' })).not.toBeInTheDocument();
-    expect(alert).toHaveTextContent('Elige otra sucursal que esté abierta.');
-    await user.click(within(alert).getByRole('button', { name: 'Ver sucursales' }));
-    expect(document.getElementById('checkout-branch-list')).toHaveFocus();
+    expect(alert).toHaveTextContent('Es la sucursal que atiende tu dirección.');
+    expect(within(alert).queryByRole('button', { name: 'Ver sucursales' })).not.toBeInTheDocument();
   });
 
-  it('M2: «Datos de demostración» en la lista de sucursales solo con datos simulados', async () => {
+  it('M2: «Datos de demostración» en la sucursal solo con datos simulados', async () => {
     seedDraft(3);
     const t = tap({ kind: 'http' });
     await openCheckout(t);
@@ -804,7 +771,7 @@ describe('checkout · cotización del servidor (F19)', () => {
     const place = btn(/Realizar pedido/);
     await waitFor(() => expect(place).toHaveAttribute('aria-disabled', 'true'));
     expect(document.getElementById(place.getAttribute('aria-describedby')!)).toHaveTextContent(
-      'Actualizando la cotización para poder confirmar tu pedido.',
+      'No podemos confirmar tu pedido en este momento. Intentá de nuevo en unos minutos.',
     );
     await user.click(place);
     expect(t.orderCalls).toEqual([]);
@@ -844,14 +811,14 @@ describe('checkout · cotización del servidor (F19)', () => {
     const t = tap();
     await openCheckout(t, { lines: [['dumplings', 2]] });
     await toStep3(user);
-    await screen.findByRole('radio', { name: /Entrega propia/ });
+    await screen.findByRole('radio', { name: /PedidosYa/ });
     await user.type(screen.getByLabelText(/Cupón de descuento/), 'bienvenido10{Enter}');
     await screen.findByText('Cupón aplicado.');
     for (const name of ['pago', 'confirmación'])
       await next(user, new RegExp(`Continuar a ${name}`, 'i'));
     await screen.findByRole('heading', { level: 1, name: 'Confirmación' });
     expect(screen.getByText(/Cupón BIENVENIDO10/)).toBeInTheDocument();
-    expect(screen.getByText(/Entrega: Entrega propia/)).toBeInTheDocument();
+    expect(screen.getByText(/Entrega: PedidosYa/)).toBeInTheDocument();
   });
 
   it('el paso final sigue SIMULADO con datos de demostración: «Realizar pedido» crea el pedido de demostración', async () => {

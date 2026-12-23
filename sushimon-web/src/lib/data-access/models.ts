@@ -55,6 +55,8 @@ export type CreateDeliveryZoneRequest = S['CreateDeliveryZoneRequest'];
 export type UpdateDeliveryZoneRequest = S['UpdateDeliveryZoneRequest'];
 export type UpdateDeliveryZoneStatusRequest = S['UpdateDeliveryZoneStatusRequest'];
 export type BranchDeliverySettings = S['BranchDeliverySettings'];
+export type CourierShipment = S['CourierShipment'];
+export type CourierShipmentResult = S['CourierShipmentResult'];
 export type UpdateBranchDeliverySettingsRequest = S['UpdateBranchDeliverySettingsRequest'];
 /** F19: cotización de checkout (autoridad de precios del SERVIDOR). */
 export type CartQuoteInput = S['CartQuoteInput'];

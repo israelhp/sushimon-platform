@@ -19,6 +19,8 @@ export function LocationField({
   children,
   MapView,
   addLabel,
+  defaultOpen = false,
+  blockedReason,
 }: {
   value: LocationValue | null;
   onChange: (value: LocationValue | null) => void;
@@ -30,16 +32,20 @@ export function LocationField({
   MapView?: ComponentType<MapViewProps>;
   /** Etiqueta del botón cuando aún no hay punto. */
   addLabel?: string;
+  /** Muestra el selector desde el inicio cuando aún no hay punto (el punto es obligatorio). */
+  defaultOpen?: boolean;
+  /** Ver `LocationPicker`. */
+  blockedReason?: string;
 }) {
   const t = useTranslations('locationPicker');
-  const [open, setOpen] = useState(false);
+  // `null` = el cliente aún no abrió ni cerró: con `defaultOpen` se muestra mientras no haya punto.
+  const [choice, setOpen] = useState<boolean | null>(null);
+  const open = choice ?? (defaultOpen && !value);
   // El selector (y con él el código del mapa) solo existe tras la primera apertura.
-  const [everOpened, setEverOpened] = useState(false);
+  const [everOpened, setEverOpened] = useState(open);
+  if (open && !everOpened) setEverOpened(true);
 
-  const show = () => {
-    setEverOpened(true);
-    setOpen(true);
-  };
+  const show = () => setOpen(true);
 
   return (
     <div className="flex flex-col gap-2 sm:col-span-2">
@@ -56,11 +62,18 @@ export function LocationField({
           <button type="button" className="link-btn" onClick={show}>
             {t('field.change')}
           </button>
-          <button type="button" className="link-btn" onClick={() => onChange(null)}>
+          <button
+            type="button"
+            className="link-btn"
+            onClick={() => {
+              setOpen(null);
+              onChange(null);
+            }}
+          >
             {t('field.remove')}
           </button>
         </div>
-      ) : (
+      ) : open ? null : (
         <div>
           <button type="button" className="btn !min-h-[40px] !px-4 text-sm" onClick={show}>
             <MapPin className="h-4 w-4" aria-hidden="true" />
@@ -75,7 +88,8 @@ export function LocationField({
           <LocationPicker
             value={value}
             {...(MapView ? { MapView } : {})}
-            onCancel={() => setOpen(false)}
+            {...(blockedReason ? { blockedReason } : {})}
+            {...(defaultOpen && !value ? {} : { onCancel: () => setOpen(false) })}
             onConfirm={(v) => {
               onChange(v);
               setOpen(false);

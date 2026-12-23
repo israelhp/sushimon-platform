@@ -88,11 +88,11 @@ describe('ProductCard · agregar (F18)', () => {
     expect(screen.getAllByTestId('sheet')[1]).toBeEmptyDOMElement();
   });
 
-  it('sin sucursal elegida no agrega: abre la hoja de modo de pedido', async () => {
+  it('sin sucursal todavía (menú cargando) no agrega y avisa', async () => {
     const user = userEvent.setup();
     const view = await renderStore(<Row id="dumplings" />);
     await user.click(await screen.findByRole('button', { name: 'Agregar Dumplings a tu pedido' }));
-    await waitFor(() => expect(view.api().shell.orderSheet).toBe(true));
+    expect(await screen.findByText(/Estamos cargando el menú/)).toBeInTheDocument();
     expect(view.api().cart.count).toBe(0);
   });
 

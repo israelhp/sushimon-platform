@@ -1,6 +1,6 @@
 'use client';
 
-import { Info, Loader2, Pencil, RotateCcw, Store, TriangleAlert } from 'lucide-react';
+import { Info, Loader2, Pencil, RotateCcw, TriangleAlert } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { useCart } from '@/features/cart/cart-context';
 import { useAvailabilityText } from '@/features/branch-schedule/use-availability-text';
@@ -209,17 +209,7 @@ export function QuoteAlerts({
               </button>
             ) : null}
             {closed ? (
-              <>
-                <span className="w-full text-[13px]">{t('checkout.quote.closedHint')}</span>
-                <button
-                  type="button"
-                  className="btn !min-h-[42px] !px-4 text-sm"
-                  onClick={() => document.getElementById('checkout-branch-list')?.focus()}
-                >
-                  <Store className="h-4 w-4" aria-hidden="true" />{' '}
-                  {t('checkout.quote.viewBranches')}
-                </button>
-              </>
+              <span className="w-full text-[13px]">{t('checkout.quote.closedHint')}</span>
             ) : null}
           </div>
         </div>

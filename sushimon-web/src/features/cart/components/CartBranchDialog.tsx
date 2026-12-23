@@ -1,7 +1,7 @@
 'use client';
 
 import { useTranslations } from 'next-intl';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Modal } from '@/components/ui/Modal';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { useToast } from '@/components/ui/Toast';
@@ -58,7 +58,14 @@ export function CartBranchDialog() {
         : null,
     [mismatch, target, cart.branchId, cart.lines, live.cards, live.details],
   );
-  if (!mismatch || !plan || !target) return null;
+  // La sucursal la asigna la dirección, no el cliente: si no se quita nada ni cambia ningún precio, se pasa sin preguntar.
+  const unchanged = !!plan?.ready && plan.items.every((item) => item.outcome === 'KEEP');
+  const { switchBranch } = cart;
+  useEffect(() => {
+    if (unchanged && plan) switchBranch(plan);
+  }, [unchanged, plan, switchBranch]);
+  if (!mismatch || !plan || !target || unchanged) return null;
+  if (!plan.ready && live.status !== 'error') return null;
   const nameOf = (id: string | null) => branches.data?.find((b) => b.id === id)?.name ?? '';
   const from = nameOf(cart.branchId);
   const to = nameOf(target);

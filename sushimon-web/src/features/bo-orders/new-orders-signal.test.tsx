@@ -52,7 +52,7 @@ describe('indicador de pedidos nuevos (spec 023 §10.4)', () => {
     await screen.findByText('#MON-307057');
     await arrive();
     await waitFor(() => expect(document.querySelector('.kcard.fresh')).not.toBeNull());
-    const chip = within(screen.getByRole('region', { name: 'Nuevo' })).getByText('1 nuevo');
+    const chip = within(screen.getByRole('region', { name: 'Aceptado' })).getByText('1 nuevo');
     expect(chip).toBeVisible();
     const lives = document.querySelectorAll('p[role="status"][aria-live="polite"].sr-only');
     expect(lives).toHaveLength(1);

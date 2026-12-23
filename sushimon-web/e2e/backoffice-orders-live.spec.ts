@@ -54,7 +54,7 @@ test('usa solo /v1/admin/orders* (nunca las rutas legadas ni el despacho simulad
   page,
 }) => {
   await enterAs(page, /Marco Antonio Gómez/);
-  await expect(column(page, 'Nuevo').getByText('#MON-307057')).toBeVisible();
+  await expect(column(page, 'Aceptado').getByText('#MON-307057')).toBeVisible();
   await card(page, '#MON-307057').getByRole('button', { name: 'Aceptar pedido' }).click();
   await expect(column(page, 'Aceptado').getByText('#MON-307057')).toBeVisible();
   const all = await requests(page);
@@ -72,7 +72,7 @@ test('409: si otra persona ya rechazó el pedido, avisa el estado actual y refre
   });
   await card(page, '#MON-307057').getByRole('button', { name: 'Aceptar pedido' }).click();
   await expect(page.locator('.toast', { hasText: 'cambió: ahora está «Rechazado»' })).toBeVisible();
-  await expect(column(page, 'Nuevo').getByText('#MON-307057')).toHaveCount(0);
+  await expect(column(page, 'Aceptado').getByText('#MON-307057')).toHaveCount(0);
   const posts = (await requests(page)).filter((r) => r.startsWith('POST /v1/admin/orders'));
   expect(posts).toEqual(['POST /v1/admin/orders/MON-307057/accept']); // sin reintento automático
 });
@@ -110,14 +110,14 @@ test('pedido nuevo: contador, resaltado y un solo aviso; el sonido está apagado
   page,
 }) => {
   await enterAs(page, /Marco Antonio Gómez/);
-  await expect(column(page, 'Nuevo').getByText('#MON-307057')).toBeVisible();
+  await expect(column(page, 'Aceptado').getByText('#MON-307057')).toBeVisible();
   const sound = page.getByRole('button', { name: /Sonido de pedidos nuevos/ });
   await expect(sound).toHaveAttribute('aria-pressed', 'false');
   await expect(page.locator('.kcard.fresh')).toHaveCount(0); // la línea base no avisa
 
   await page.getByRole('button', { name: /Demo: llega un pedido/ }).click();
   await expect(page.locator('.kcard.fresh')).toHaveCount(1);
-  await expect(column(page, 'Nuevo').getByText('1 nuevo')).toBeVisible();
+  await expect(column(page, 'Aceptado').getByText('1 nuevo')).toBeVisible();
   const live = page.locator('p[role="status"][aria-live="polite"].sr-only');
   await expect(live).toHaveCount(1);
   await expect(live).toHaveText(/^Pedido nuevo: MON-\d+$/);
@@ -137,7 +137,7 @@ test('429 en el tablero: indica la espera y se recupera sola al pasar el Retry-A
   await expect(
     page.getByText(/Demasiadas solicitudes\. Se reintentará automáticamente en unos \d+ s\./),
   ).toBeVisible();
-  await expect(column(page, 'Nuevo').getByText('#MON-307057')).toBeVisible({ timeout: 30_000 });
+  await expect(column(page, 'Aceptado').getByText('#MON-307057')).toBeVisible({ timeout: 30_000 });
 });
 
 test('tabla: búsqueda y tipo en el servidor, paginación por cursor sin duplicados', async ({
@@ -160,7 +160,7 @@ test('tabla: búsqueda y tipo en el servidor, paginación por cursor sin duplica
 for (const theme of ['light', 'dark'] as const) {
   test(`axe · tablero, detalle y modal de motivo · ${theme}`, async ({ page }) => {
     await enterAs(page, /Ana Lucía Pérez/, { theme });
-    await expect(column(page, 'Nuevo').getByText('#MON-307058')).toBeVisible();
+    await expect(column(page, 'Aceptado').getByText('#MON-307058')).toBeVisible();
     expect(await axe(page)).toEqual([]);
 
     await page.getByText('#MON-307058').first().click();

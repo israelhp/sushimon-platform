@@ -11,8 +11,7 @@ import { cn } from '@/lib/cn';
 import type { DraftOrder, OrderCreated } from '@/lib/data-access/models';
 import { moneyToCents } from '@/lib/checkout-quote';
 import { formatMoney } from '@/lib/format';
-import { useCreateAddress, useUpdateMe } from '@/features/account/hooks';
-import { useLocationOptions } from '@/features/delivery-coverage/hooks';
+import { useUpdateMe } from '@/features/account/hooks';
 import { useCart } from '@/features/cart/cart-context';
 import { useDraftOrderLoader } from '@/features/orders/hooks';
 import { saveLastOrder } from '@/features/orders/last-order';
@@ -25,7 +24,6 @@ import { usePlaceOrder } from '../use-place-order';
 import { useCheckoutDraft } from '../checkout-context';
 import { clearRemembered, writeRemembered } from '../remember';
 import { useCheckoutData } from '../use-checkout-data';
-import { addressSignature, decideSaveAddress } from '../save-address';
 import { Confirmation } from './Confirmation';
 import { PlacementStatus, placementLiveKey } from './PlacementStatus';
 import { DeliveryStep, type CheckoutExtras } from './DeliveryStep';
@@ -78,8 +76,6 @@ export function CheckoutFlow() {
   const cart = useCart();
   const cartDrawer = useCartDrawer();
   const drafts = useDraftOrderLoader();
-  const createAddress = useCreateAddress();
-  const addressLocations = useLocationOptions(draft.address.department);
   const updateMe = useUpdateMe();
 
   const [confirmed, setConfirmed] = useState<DraftOrder | null>(null);
@@ -95,8 +91,6 @@ export function CheckoutFlow() {
   const [loadingDraft, setLoadingDraft] = useState(false);
   const [submitError, setSubmitError] = useState('');
   const [extras, setExtras] = useState<CheckoutExtras>({
-    saveAddress: true,
-    addressLabel: 'home',
     updateProfile: true,
     remember: false,
   });
@@ -104,7 +98,6 @@ export function CheckoutFlow() {
   const firstRender = useRef(true);
   const prefilledFor = useRef('');
   /** Firma de la dirección ya guardada desde este checkout (evita duplicados al ir y volver). */
-  const savedSignature = useRef<string | null>(null);
 
   const step = draft.step;
   const isLast = step === CHECKOUT_STEP_COUNT;
@@ -167,43 +160,9 @@ export function CheckoutFlow() {
         }
       }
     }
-    if (step === 2 && to > 2) saveAddressIfWanted();
     setSubmitError('');
     dispatch({ type: 'goto', step: to });
     scrollTop();
-  };
-
-  /**
-   * F05: guarda la dirección en «Mis direcciones» al continuar desde el paso Entrega (F20 aún no existe, así que no se
-   * espera a confirmar el pedido). Nunca bloquea el checkout: avisa del resultado y, si falla, permite reintentar al
-   * volver a continuar. La firma evita duplicados al ir y volver entre pasos.
-   */
-  const saveAddressIfWanted = () => {
-    const decision = decideSaveAddress({
-      signedIn,
-      wantsSave: extras.saveAddress,
-      isOther: draft.addressId === 'other',
-      label: extras.addressLabel,
-      draft: draft.address,
-      location: draft.location,
-      addresses: data.addresses,
-      municipalities: addressLocations.municipalities,
-      alreadySavedSignature: savedSignature.current,
-    });
-    if (decision.action === 'full') notify(t('checkoutFlow.addressSaveFull'));
-    else if (decision.action === 'no-municipality')
-      notify(t('checkoutFlow.addressSaveNoMunicipality'));
-    else if (decision.action === 'save') {
-      const signature = addressSignature(draft.address);
-      savedSignature.current = signature;
-      createAddress.mutateAsync(decision.input).then(
-        () => notify(t('checkoutFlow.addressSaved')),
-        () => {
-          savedSignature.current = null;
-          notify(t('checkoutFlow.addressSaveFailed'));
-        },
-      );
-    }
   };
 
   const simulation = data.isSimulation;
@@ -221,14 +180,8 @@ export function CheckoutFlow() {
         phone: draft.contact.phone,
         email: draft.contact.email,
       },
-      // Dirección NUEVA (municipio + zona): el texto va aparte; con dirección guardada se copia en el servidor.
-      deliveryAddress: !f.customerAddressId
-        ? {
-            addressLine: draft.address.line,
-            referenceNote: draft.address.references,
-            location: draft.location,
-          }
-        : null,
+      // Con `deliveryPoint` la dirección, la referencia y el punto ya viajan en `fulfillment` (el contrato prohíbe `deliveryAddress`).
+      deliveryAddress: null,
       notes: draft.notes,
       // F24: único método = efectivo (el pago nace `PENDING`; nada se cobra aquí). Solo es la preferencia declarada.
       preference: 'cash',
@@ -381,7 +334,9 @@ export function CheckoutFlow() {
   // F19: desde «Envío» (y al confirmar) solo se avanza con una cotización VIGENTE, de las entradas ACTUALES y `canProceed`.
   const quoteGate = step >= 3 && !data.quote.canContinue;
   const noConfirm = isLast && !data.confirmationAvailable;
-  const blocked = busy ? false : quoteGate || loading || loadFailed || noConfirm;
+  // «Entrega»: mientras se verifica la cobertura del punto no se avanza (ni se muestra un error adelantado).
+  const coveragePending = step === 2 && !!draft.location && data.coverage.isFetching;
+  const blocked = busy ? false : quoteGate || coveragePending || loading || loadFailed || noConfirm;
   const quoteStatus = data.quote.status;
   const liveKey = placementLiveKey(place.state);
   const waitingQuote = quoteStatus === 'loading' || quoteStatus === 'expired';
@@ -389,21 +344,26 @@ export function CheckoutFlow() {
     ? t('checkout.quote.reason.loadFailed')
     : loading
       ? t('checkout.quote.reason.loading')
-      : quoteGate && data.branchMismatch
-        ? t('checkout.quote.reason.branch')
-        : quoteGate && data.addressPending
-          ? t('checkout.quote.reason.address')
-          : quoteGate && quoteStatus === 'error'
-            ? t('checkout.quote.reason.error')
-            : quoteGate && quoteStatus === 'idle'
-              ? t('checkout.quote.reason.idle')
-              : quoteGate && quoteStatus !== 'ready'
-                ? t('checkout.quote.reason.calculating')
-                : quoteGate
-                  ? t('checkout.quote.reason.problem')
-                  : noConfirm
-                    ? t('checkout.order.confirmReason')
-                    : '';
+      : coveragePending
+        ? t('pointCoverage.checking')
+        : quoteGate && data.branchMismatch
+          ? t('checkout.quote.reason.branch')
+          : quoteGate && data.addressPending
+            ? t('checkout.quote.reason.address')
+            : quoteGate && quoteStatus === 'error'
+              ? t('checkout.quote.reason.error')
+              : quoteGate && quoteStatus === 'idle'
+                ? t('checkout.quote.reason.idle')
+                : quoteGate && quoteStatus !== 'ready'
+                  ? t('checkout.quote.reason.calculating')
+                  : quoteGate
+                    ? t('checkout.quote.reason.problem')
+                    : noConfirm
+                      ? // Cotización vigente pero sin token de confirmación: es un problema del servidor, no algo que se resuelva esperando.
+                        quoteStatus === 'ready'
+                        ? t('checkout.order.confirmUnavailable')
+                        : t('checkout.order.confirmReason')
+                      : '';
   /** Bloqueado: no avanza; el foco va al primer bloqueo de la cotización o, si solo está calculando, a la frase del motivo. */
   const onBlocked = () => {
     const issue = document.querySelector<HTMLElement>(

@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
-import { confirmDeliveryPoint, expect, test, type Page } from './support/test';
+import { expect, test, type Page } from './support/test';
 import { demoStaffFromSeed } from '../src/mocks/fixtures/staff';
-import { CART_KEY, DUMPLINGS, cartV2, deliveryMode } from './support/cart';
+import { CART_KEY, DELIVERY_POINT, DUMPLINGS, cartV2, deliveryMode } from './support/cart';
 
 /**
  * Accesibilidad automática (axe) por ruta y tema. Sin violaciones serias ni críticas.
@@ -42,6 +42,7 @@ const checkoutStep = (step: number) => ({
       references: '',
     },
     addressId: 'other',
+    location: DELIVERY_POINT,
     notes: '',
     deliveryBranchId: null,
   }),
@@ -440,34 +441,6 @@ export const A11Y_ROUTES: RouteCase[] = [
       await page.getByText(/Solo lectura: no tienes permiso para modificar la entrega/).waitFor();
     },
   },
-  {
-    path: '/',
-    label: 'pedir ahora a domicilio: sin punto confirmado',
-    ready: { role: 'heading', name: /hambre/i },
-    step: async (page) => {
-      await page
-        .getByRole('button', { name: /Iniciar pedido/ })
-        .first()
-        .click();
-      const sheet = page.getByRole('dialog', { name: 'Pedir ahora' });
-      await sheet.getByRole('button', { name: 'Ver el menú' }).click();
-      await sheet.getByText(/Marcá en el mapa dónde recibís/).waitFor();
-    },
-  },
-  {
-    path: '/',
-    label: 'pedir ahora a domicilio: cobertura confirmada',
-    ready: { role: 'heading', name: /hambre/i },
-    step: async (page) => {
-      await page
-        .getByRole('button', { name: /Iniciar pedido/ })
-        .first()
-        .click();
-      const sheet = page.getByRole('dialog', { name: 'Pedir ahora' });
-      await confirmDeliveryPoint(sheet);
-      await sheet.getByText(/¡Llegamos a tu ubicación!/).waitFor();
-    },
-  },
   { path: '/backoffice/usuarios', ready: { role: 'heading', name: 'Usuarios' }, staff: 'admin' },
   {
     path: '/backoffice/roles',
@@ -587,27 +560,3 @@ for (const theme of ['light', 'dark'] as const) {
     });
   }
 }
-
-test('el carrito, el modo de pedido y el inicio de sesión abren como diálogos accesibles', async ({
-  page,
-}) => {
-  await page.goto('/');
-  await page.getByRole('heading', { name: /hambre/i }).waitFor();
-
-  await page
-    .getByRole('button', { name: /Iniciar pedido/ })
-    .first()
-    .click();
-  const sheet = page.getByRole('dialog', { name: 'Pedir ahora' });
-  await expect(sheet).toBeVisible();
-  // El análisis de contraste no es fiable con la hoja a medio animar (mezcla de opacidades): se espera a que termine la animación de entrada.
-  await page.waitForFunction(() =>
-    document.getAnimations().every((animation) => animation.playState !== 'running'),
-  );
-  const sheetResults = await new AxeBuilder({ page }).include('[role="dialog"]').analyze();
-  expect(
-    sheetResults.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical'),
-  ).toEqual([]);
-  await page.keyboard.press('Escape');
-  await expect(sheet).toBeHidden();
-});
