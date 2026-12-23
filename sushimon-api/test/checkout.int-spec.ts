@@ -1,3 +1,4 @@
+import { UnavailablePointQuoteAdapter } from '../src/delivery-coverage/pedidosya-point-quote.adapter.js';
 import { ConfigService } from '@nestjs/config';
 import { Logger } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
@@ -252,6 +253,7 @@ describe.skipIf(!url || !ready)('Cotización de checkout contra PostgreSQL real'
         clock,
         new DbGate(2, 8, 1_500, checkoutBusy),
         'q'.repeat(40),
+        new UnavailablePointQuoteAdapter(),
       );
     open = build(openPort, blocked);
     real = build(realPort, blocked);

@@ -17,6 +17,14 @@ import { DeliverySettingsService } from './delivery-settings.service.js';
 import { DeliveryZonesService } from './delivery-zones.service.js';
 import { OwnDeliveryCoverageService } from './own-delivery-coverage.service.js';
 import { PedidosYaCoverageAdapter } from './pedidosya-coverage.adapter.js';
+import {
+  PedidosYaPointQuoteAdapter,
+  UnavailablePointQuoteAdapter,
+} from './pedidosya-point-quote.adapter.js';
+import {
+  POINT_SHIPPING_QUOTE_PORT,
+  type PointShippingQuotePort,
+} from './point-shipping-quote.port.js';
 import { PointCoverageService } from './point-coverage.service.js';
 import { PublicDeliveryCoverageController } from './public-delivery-coverage.controller.js';
 import { UnavailableIntegrationAdapter } from './unavailable-integration.adapter.js';
@@ -63,6 +71,24 @@ export function selectCourierAdapter(
       useFactory: selectCourierAdapter,
     },
     {
+      // Mismo interruptor que la cobertura: sin integración habilitada y salida a red permitida no hay cotización (UNKNOWN, sin red).
+      provide: POINT_SHIPPING_QUOTE_PORT,
+      inject: [ConfigService, PedidosYaClient, DeliveryCoverageRepository],
+      useFactory: (
+        config: ConfigService<Env, true>,
+        client: PedidosYaClient,
+        repo: DeliveryCoverageRepository,
+      ): PointShippingQuotePort =>
+        config.get('PEDIDOSYA_ENABLED', { infer: true }) &&
+        config.get('PEDIDOSYA_ALLOW_EXTERNAL_REQUESTS', { infer: true })
+          ? new PedidosYaPointQuoteAdapter(client, (id) => repo.findShippingBranch(id), {
+              packageVolumeCm3: config.get('PEDIDOSYA_PACKAGE_VOLUME_CM3', { infer: true }),
+              packageWeightKg: config.get('PEDIDOSYA_PACKAGE_WEIGHT_KG', { infer: true }),
+              pickupCity: config.get('PEDIDOSYA_PICKUP_CITY', { infer: true }),
+            })
+          : new UnavailablePointQuoteAdapter(),
+    },
+    {
       provide: COVERAGE_TIMEOUT_MS,
       inject: [ConfigService],
       useFactory: (config: ConfigService<Env, true>): number =>
@@ -70,6 +96,7 @@ export function selectCourierAdapter(
     },
   ],
   exports: [
+    POINT_SHIPPING_QUOTE_PORT,
     DELIVERY_COVERAGE_PORT,
     DeliveryCoverageService,
     PointCoverageService,

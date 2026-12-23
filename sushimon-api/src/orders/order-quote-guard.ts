@@ -65,9 +65,11 @@ export class OrderQuoteGuard {
     quoteToken: string,
   ): Promise<GuardedQuote> {
     if (!this.verifier.configured) throw ordersUnavailable();
+    // Con `deliveryPoint` el único proveedor es PedidosYa (cotizado por punto, TEST); en cualquier otro caso, solo OWN.
+    const allowed = body.fulfillment.deliveryPoint !== undefined ? 'PEDIDOSYA' : 'OWN';
     if (
       body.fulfillment.deliveryProvider !== undefined &&
-      body.fulfillment.deliveryProvider !== 'OWN'
+      body.fulfillment.deliveryProvider !== allowed
     ) {
       throw deliveryProviderNotSelectable();
     }
@@ -92,17 +94,17 @@ export class OrderQuoteGuard {
     });
     if (expired) throw quoteExpired(result.quote);
 
-    // Invariante propia de F20 (cinturón y tirantes): jamás se crea un pedido con un proveedor que no sea OWN.
+    // Invariante propia de F20 (cinturón y tirantes): el proveedor resultante solo puede ser el permitido para la entrada.
     const resulting = result.quote.fulfillment.delivery?.selectedProvider ?? null;
     if (
-      (resulting !== null && resulting !== 'OWN') ||
-      (result.evidence?.provider ?? null) === 'PEDIDOSYA'
+      (resulting !== null && resulting !== allowed) ||
+      (result.evidence?.provider ?? null) === (allowed === 'OWN' ? 'PEDIDOSYA' : 'OWN')
     ) {
       throw deliveryProviderNotSelectable();
     }
     if (!result.quote.canProceed) throw checkoutBlocked(result.quote.blockers);
     if (result.evidence === null || accepted === null) throw ordersUnavailable();
-    if (result.evidence.provider !== null && result.evidence.provider !== 'OWN') {
+    if (result.evidence.provider !== null && result.evidence.provider !== allowed) {
       throw deliveryProviderNotSelectable();
     }
 

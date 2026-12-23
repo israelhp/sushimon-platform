@@ -1,5 +1,6 @@
 import {
   Inject,
+  HttpStatus,
   Injectable,
   Logger,
   NotFoundException,
@@ -14,6 +15,8 @@ import {
 } from '../branch-schedule/branch-availability.port.js';
 import { CLOCK, type Clock } from '../branch-schedule/clock.js';
 import type { DbGate } from '../common/concurrency/db-gate.js';
+import { codedException } from '../common/errors/coded-exception.js';
+import { coordinateIssues, roundCoordinate } from '../common/geo/coordinates.js';
 import { centsToDecimal, decimalToCents } from '../common/money/money.js';
 import { CustomerAddressesService } from '../customers/addresses/customer-addresses.service.js';
 import { applyZoneRule, isGuatemalaCity } from '../customers/addresses/customer-address.policy.js';
@@ -23,6 +26,11 @@ import {
   DELIVERY_COVERAGE_PORT,
   type DeliveryCoveragePort,
 } from '../delivery-coverage/delivery-coverage.service.js';
+import {
+  POINT_SHIPPING_QUOTE_PORT,
+  type PointShippingQuotePort,
+  type PointShippingQuoteResult,
+} from '../delivery-coverage/point-shipping-quote.port.js';
 import { normalizeZoneLabel } from '../delivery-coverage/zone-policy.js';
 import { LocationsService } from '../locations/locations.service.js';
 import { PromotionCandidatesService } from '../promotions/promotion-candidates.service.js';
@@ -43,6 +51,8 @@ import {
   assertQuoteLimits,
   classifyLine,
   decideDelivery,
+  decidePointDelivery,
+  POINT_ORDER_CITY,
   fulfillmentBlockers,
   isPurchasable,
   moneyToCents,
@@ -77,7 +87,8 @@ export interface ResolvedSavedAddress {
 
 /** Lugar de entrega ya resuelto por la cotización (F20 lo copia al snapshot sin releer la BD). */
 export interface ResolvedPlace {
-  municipalityId: string;
+  /** `null` en una entrega por punto (sin municipio ni zona). */
+  municipalityId: string | null;
   municipalityName: string;
   zone: string | null;
   savedAddress: ResolvedSavedAddress | null;
@@ -93,7 +104,7 @@ export interface QuoteWithEvidence {
 
 /** Lo que la cotización necesita saber del lugar de entrega (municipio + zona ya resueltos). */
 interface Place {
-  municipalityId: string;
+  municipalityId: string | null;
   municipalityName: string;
   /** Dirección guardada del cliente (copia para el snapshot del pedido); `null` con municipio + zona. */
   savedAddress: ResolvedSavedAddress | null;
@@ -116,6 +127,8 @@ interface Loaded {
   truncated: boolean;
   place: Place | null;
   coverage: DeliveryCoverageResult | null;
+  /** Cotización del envío por punto (solo `deliveryPoint`). */
+  pointQuote: PointShippingQuoteResult | null;
 }
 
 type QuoteBody = Pick<
@@ -156,6 +169,7 @@ export class CheckoutQuoteService {
     @Inject(CLOCK) private readonly clock: Clock,
     @Inject(CHECKOUT_DB_GATE) private readonly gate: DbGate,
     @Inject(CHECKOUT_QUOTE_SECRET_TOKEN) private readonly secret: string | undefined,
+    @Inject(POINT_SHIPPING_QUOTE_PORT) private readonly pointQuotes: PointShippingQuotePort,
   ) {}
 
   async quote(
@@ -176,6 +190,7 @@ export class CheckoutQuoteService {
     const { cart, fulfillment } = body;
     assertQuoteLimits(cart.lines);
     assertFulfillmentShape(fulfillment);
+    assertPointCoordinates(fulfillment.deliveryPoint);
     if (fulfillment.customerAddressId !== undefined && !principal) {
       throw new UnauthorizedException('No autenticado');
     }
@@ -222,11 +237,26 @@ export class CheckoutQuoteService {
     if (!promos.ok) throw promos.error;
 
     // Oleada 2: cobertura, solo a domicilio y con dirección completa.
+    const point = fulfillment.deliveryPoint;
+    const pointQuote =
+      point && place.value
+        ? await this.pointQuotes.quote({
+            branchId: cart.branchId,
+            destination: {
+              latitude: roundCoordinate(point.latitude),
+              longitude: roundCoordinate(point.longitude),
+            },
+            addressLine: point.addressLine.trim(),
+            recipientName: point.recipientName.trim(),
+            recipientPhone: point.recipientPhone.trim(),
+            orderValueCents: goodsCents(cart.lines, offers.value),
+          })
+        : null;
     const coverage =
-      place.value && !place.value.incomplete
+      place.value && !place.value.incomplete && municipalityOf(place.value) !== null
         ? await this.coverage.check({
             branchId: cart.branchId,
-            municipalityId: place.value.municipalityId,
+            municipalityId: municipalityOf(place.value) as string,
             zone: place.value.zone,
           })
         : null;
@@ -238,6 +268,7 @@ export class CheckoutQuoteService {
       truncated: promos.value.truncated,
       place: place.value,
       coverage,
+      pointQuote,
     };
   }
 
@@ -247,6 +278,22 @@ export class CheckoutQuoteService {
     fulfillment: QuoteBody['fulfillment'],
     zoneLabel: string | null,
   ): Promise<Place | null> {
+    if (fulfillment.deliveryPoint !== undefined) {
+      const point = fulfillment.deliveryPoint;
+      return {
+        municipalityId: null,
+        municipalityName: POINT_ORDER_CITY,
+        zone: null,
+        incomplete: false,
+        savedAddress: {
+          addressLine: point.addressLine.trim(),
+          referenceNote: point.referenceNote?.trim() || null,
+          latitude: roundCoordinate(point.latitude),
+          longitude: roundCoordinate(point.longitude),
+          locationSource: point.locationSource ?? null,
+        },
+      };
+    }
     if (fulfillment.customerAddressId !== undefined) {
       if (!principal) throw new UnauthorizedException('No autenticado');
       const address: CustomerAddressDto = await this.addresses.get(
@@ -333,7 +380,22 @@ export class CheckoutQuoteService {
     let delivery: CheckoutDeliveryDto;
     let feeCents: number | null;
     let fulfillmentCodes: string[];
-    if (loaded.place?.incomplete || !loaded.coverage) {
+    if (loaded.pointQuote) {
+      const decision = decidePointDelivery(
+        {
+          status: loaded.pointQuote.status,
+          integrationStatus: loaded.pointQuote.integrationStatus,
+          ...(loaded.pointQuote.status === 'PRICED'
+            ? { feeCents: loaded.pointQuote.feeCents }
+            : {}),
+          ...(loaded.pointQuote.status === 'UNKNOWN' ? { reason: loaded.pointQuote.reason } : {}),
+        },
+        fulfillment.deliveryProvider,
+      );
+      delivery = { selectedProvider: decision.selectedProvider, options: decision.options };
+      feeCents = decision.feeCents;
+      fulfillmentCodes = decision.blockers;
+    } else if (loaded.place?.incomplete || !loaded.coverage) {
       delivery = { selectedProvider: null, options: [] };
       feeCents = null;
       fulfillmentCodes = ['ADDRESS_INCOMPLETE'];
@@ -444,6 +506,35 @@ export class CheckoutQuoteService {
       linesHash: linesHashOf(secret, canonicalLines(amounts.lines)),
     };
   }
+}
+
+const municipalityOf = (place: Place): string | null => place.municipalityId;
+
+/** Coordenadas del punto: rango y Guatemala (400 `COORDINATES_INVALID`, igual que la cobertura por punto). */
+function assertPointCoordinates(point: { latitude: number; longitude: number } | undefined): void {
+  if (!point) return;
+  const issues = coordinateIssues(point.latitude, point.longitude);
+  if (issues.length > 0) {
+    throw codedException(
+      HttpStatus.BAD_REQUEST,
+      'COORDINATES_INVALID',
+      'Las coordenadas de entrega no son válidas',
+      issues.map((code) => ({ path: 'coordinates', code, message: code })),
+    );
+  }
+}
+
+/** Valor de la mercancía en centavos (precio efectivo × cantidad de las líneas con oferta); solo informa a la cotización del proveedor. */
+function goodsCents(
+  lines: readonly { productId: string; quantity: number }[],
+  offers: Map<string, BranchOfferInspection>,
+): number {
+  let total = 0;
+  for (const line of lines) {
+    const price = offers.get(line.productId)?.price;
+    if (price) total += decimalToCents(price) * line.quantity;
+  }
+  return total;
 }
 
 /** Regla de zona de F05/C2: en la ciudad de Guatemala la zona es obligatoria con formato «Zona N»; si no, incompleta. */

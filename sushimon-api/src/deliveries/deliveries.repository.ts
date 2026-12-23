@@ -434,11 +434,17 @@ export class DeliveriesRepository {
             delivery_id: string | null;
             delivery_status: string | null;
             delivery_version: number | null;
+            own_enabled: boolean;
+            courier_active: boolean;
           }[]
         >(Prisma.sql`
           SELECT o.id, o.branch_id, o.status, o.fulfillment_type, o.delivery_provider, o.updated_at,
-                 d.id AS delivery_id, d.status AS delivery_status, d.version AS delivery_version
+                 d.id AS delivery_id, d.status AS delivery_status, d.version AS delivery_version,
+                 COALESCE(s.own_delivery_zones_enabled, false) AS own_enabled,
+                 EXISTS (SELECT 1 FROM app.courier_shipments c
+                          WHERE c.order_id = o.id AND c.state IN ('PENDING', 'ESTIMATED', 'CREATED')) AS courier_active
             FROM app.orders o LEFT JOIN app.deliveries d ON d.order_id = o.id
+            LEFT JOIN app.branch_delivery_settings s ON s.branch_id = o.branch_id
            WHERE o.id = ${orderId}::uuid AND ${scopeSql(Prisma.sql`o.branch_id`, branchIds)}`);
         const o = rows[0];
         if (!o) return null;
@@ -449,6 +455,8 @@ export class DeliveriesRepository {
           fulfillmentType: o.fulfillment_type,
           deliveryProvider: o.delivery_provider,
           updatedAt: o.updated_at,
+          ownEnabled: o.own_enabled,
+          courierActive: o.courier_active,
           existing:
             o.delivery_id !== null && o.delivery_status !== null && o.delivery_version !== null
               ? {
@@ -458,6 +466,14 @@ export class DeliveriesRepository {
                 }
               : null,
         };
+      },
+      switchProviderToOwn: async (orderId) => {
+        // El cambio lo hace la función de BD (migración 0028): fija el interruptor solo dentro de su sentencia y valida estado y envíos
+        // vivos. Este módulo no escribe `orders` (R16).
+        const rows = await client.$queryRaw<{ ok: boolean }[]>(
+          Prisma.sql`SELECT app.switch_order_to_own_delivery(${orderId}::uuid) AS ok`,
+        );
+        return rows[0]?.ok === true;
       },
       insert: async (orderId, branchId, changedBy) => {
         const rows = await client.$queryRaw<DeliveryDbRow[]>(Prisma.sql`

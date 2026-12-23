@@ -89,3 +89,27 @@ están apagadas por defecto (`ownDeliveryZonesEnabled=false`).
 **Pendiente (otra entrega)**: el checkout y la creación de pedidos aún exigen `municipalityId` y fijan `deliveryProvider = 'OWN'`; la tarifa
 al cliente con PedidosYa sigue sin definir (`CUSTOMER_FEE_UNDEFINED`, GTQ sin confirmar). Hasta entonces la hoja asigna la sucursal y el
 checkout continúa pidiendo departamento, municipio y zona.
+
+## Addendum 2026-12-14: la dirección se pide en «Entrega», no al entrar (decisión del propietario)
+
+Sustituye la referencia a la hoja «Pedir ahora» del addendum anterior. La web **ya no tiene** esa hoja ni los botones de
+modo de pedido: el cliente arma su pedido sin elegir sucursal y la dirección y el punto en el mapa se piden en el paso
+**«Entrega»** del checkout, donde son obligatorios.
+
+- Mientras no hay punto, la web usa una **sucursal de trabajo** automática (la del carrito; si no, la primera activa que
+  recibe pedidos). No es una elección del cliente ni una confirmación de cobertura.
+- La cobertura del punto asigna la sucursal. Si es otra, se muestra el plan de cambio del carrito (spec 019 §4).
+- Sin `COVERED` no se avanza de «Entrega». El servidor sigue validando al cotizar y al crear el pedido.
+- El paso «Envío» **ya no permite elegir sucursal**: solo informa la que atiende la dirección. Si el cambio de sucursal no
+  quita productos ni cambia precios, el carrito pasa sin preguntar.
+- **Dirección exacta y envío cotizado por punto (implementado el mismo día):** «Entrega» ya no pide departamento, municipio ni
+  zona. La cotización (`POST /v1/checkout/quote`) y el pedido (`POST /v1/orders`) aceptan `fulfillment.deliveryPoint` (dirección
+  exacta + punto confirmado + nombre y teléfono del destinatario) como tercera alternativa junto a `customerAddressId` y
+  `municipalityId`. El envío lo **cotiza PedidosYa** (`POST /v3/shippings/estimates`, solo TEST, ADR-0038 adenda 2026-12-14) y esa
+  tarifa es la que se cobra al cliente; el pedido nace con `deliveryProvider = PEDIDOSYA`. Sin cotización (integración apagada,
+  fallo, fuera del horario de la flota) el checkout queda bloqueado con `DELIVERY_UNVERIFIED`; fuera de zona, `DELIVERY_UNAVAILABLE`.
+  La cotización se guarda 15 min en memoria para que la recotización del pedido devuelva la misma tarifa. El snapshot del pedido
+  rotula la ciudad como «Guatemala» (no hay municipio).
+- **Pendiente:** guardar en «Mis direcciones» una dirección sin municipio (la columna `customer_addresses.municipality_id` es
+  NOT NULL: requiere migración y ajustar la API de cuenta). Mientras tanto el checkout ya no ofrece guardar la dirección.
+  Tampoco se ha elegido otra sucursal abierta cuando la más cercana está cerrada.

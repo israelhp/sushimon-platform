@@ -312,6 +312,38 @@ export class DeliveryCoverageRepository {
     }));
   }
 
+  /** Sucursal activa y georreferenciada como punto de recogida de una cotización por punto; `null` si no existe o no tiene coordenadas. */
+  async findShippingBranch(branchId: string): Promise<{
+    name: string;
+    phone: string | null;
+    address: string;
+    latitude: number;
+    longitude: number;
+  } | null> {
+    const rows = await this.prisma.$queryRaw<
+      {
+        name: string;
+        phone: string | null;
+        address: string;
+        latitude: string | null;
+        longitude: string | null;
+      }[]
+    >`
+      SELECT b.name, b.phone, b.address, b.latitude::text AS latitude, b.longitude::text AS longitude
+      FROM app.branches b
+      WHERE b.id = ${branchId}::uuid AND b.active = true
+      LIMIT 1`;
+    const r = rows[0];
+    if (!r || r.latitude === null || r.longitude === null) return null;
+    return {
+      name: r.name,
+      phone: r.phone,
+      address: r.address,
+      latitude: Number(r.latitude),
+      longitude: Number(r.longitude),
+    };
+  }
+
   /** UNA consulta: estado de la sucursal, existencia del municipio y flags (fila ausente = defaults). */
   async loadCoverageContext(
     branchId: string,

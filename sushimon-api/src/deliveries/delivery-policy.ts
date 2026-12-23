@@ -161,20 +161,33 @@ export function deliveryTransitionAllowed(
 // ---------- pedido elegible (crear / reabrir / asignar) ----------
 
 export type OrderEligibilityCode =
-  'ORDER_STATUS_NOT_DISPATCHABLE' | 'ORDER_NOT_DELIVERY' | 'ORDER_PROVIDER_NOT_OWN';
+  | 'ORDER_STATUS_NOT_DISPATCHABLE'
+  | 'ORDER_NOT_DELIVERY'
+  | 'ORDER_PROVIDER_NOT_OWN'
+  | 'OWN_DELIVERY_DISABLED'
+  | 'ORDER_HAS_COURIER_SHIPMENT';
 
-/** Razones por las que un pedido NO admite entrega propia (vacío = elegible). Todo sale de la fila de `orders`. */
+/**
+ * Razones por las que un pedido NO admite entrega propia (vacío = elegible). Todo sale de la fila de `orders`.
+ * Un pedido PEDIDOSYA (el cliente pagó la tarifa que cotizó PedidosYa) puede pasar a reparto propio al despacharlo, SOLO si la
+ * sucursal tiene el reparto propio habilitado y no hay un envío de PedidosYa vivo.
+ */
 export function orderEligibilityViolations(order: {
   status: string;
   fulfillmentType: string;
   deliveryProvider: string | null;
+  ownEnabled?: boolean;
+  courierActive?: boolean;
 }): OrderEligibilityCode[] {
   const out: OrderEligibilityCode[] = [];
   if (!(DISPATCHABLE_ORDER_STATUSES as readonly string[]).includes(order.status)) {
     out.push('ORDER_STATUS_NOT_DISPATCHABLE');
   }
   if (order.fulfillmentType !== 'DELIVERY') out.push('ORDER_NOT_DELIVERY');
-  else if (order.deliveryProvider !== 'OWN') out.push('ORDER_PROVIDER_NOT_OWN');
+  else if (order.deliveryProvider === 'PEDIDOSYA') {
+    if (order.ownEnabled !== true) out.push('OWN_DELIVERY_DISABLED');
+    if (order.courierActive === true) out.push('ORDER_HAS_COURIER_SHIPMENT');
+  } else if (order.deliveryProvider !== 'OWN') out.push('ORDER_PROVIDER_NOT_OWN');
   return out;
 }
 

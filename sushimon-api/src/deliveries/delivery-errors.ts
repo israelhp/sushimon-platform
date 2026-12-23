@@ -51,6 +51,8 @@ const ORDER_VIOLATION_MESSAGES: Readonly<Record<OrderEligibilityCode, string>> =
   ORDER_STATUS_NOT_DISPATCHABLE: 'El pedido debe estar aceptado, en preparación o listo',
   ORDER_NOT_DELIVERY: 'El pedido no es a domicilio',
   ORDER_PROVIDER_NOT_OWN: 'El pedido no usa reparto propio',
+  OWN_DELIVERY_DISABLED: 'El reparto propio no está habilitado en la sucursal',
+  ORDER_HAS_COURIER_SHIPMENT: 'El pedido ya tiene un envío de PedidosYa en curso',
 };
 
 export const deliveryOrderNotEligible = (codes: OrderEligibilityCode[]) =>

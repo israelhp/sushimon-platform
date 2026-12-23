@@ -87,7 +87,7 @@ export interface NewOrder {
   customerEmail: string | null;
   /** ADR-0036: `OrdersService` solo crea `DELIVERY`/`OWN`; el tipo amplio permite construir pedidos PICKUP históricos en pruebas. */
   fulfillmentType: 'PICKUP' | 'DELIVERY';
-  deliveryProvider: 'OWN' | null;
+  deliveryProvider: 'OWN' | 'PEDIDOSYA' | null;
   notes: string | null;
   subtotal: string;
   discountTotal: string;

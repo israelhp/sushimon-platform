@@ -178,9 +178,44 @@ describe('DeliveriesCommandsService (S)', () => {
       ]);
     });
 
+    it('pedido PEDIDOSYA con reparto propio habilitado: pasa a OWN y crea la entrega en la misma operación', async () => {
+      const o = order({ deliveryProvider: 'PEDIDOSYA', ownEnabled: true });
+      const res = await h.commands.create(admin(), o.id);
+      expect(res.delivery.status).toBe('pending');
+      expect(h.repo.orders.get(o.id)?.deliveryProvider).toBe('OWN');
+      expect(h.repo.calls.indexOf('switch')).toBeGreaterThanOrEqual(0);
+      expect(h.repo.calls.indexOf('switch')).toBeLessThan(h.repo.calls.indexOf('insert'));
+    });
+
+    it('si el cambio de proveedor no aplica (carrera con un envío de PedidosYa) => 422 y no se crea la entrega', async () => {
+      const o = order({ deliveryProvider: 'PEDIDOSYA', ownEnabled: true });
+      // la lectura no ve el envío, pero al actualizar la BD lo encuentra vivo
+      h.repo.orders.get(o.id)!.courierActive = false;
+      const original = h.repo.switchOverride;
+      h.repo.switchOverride = () => false;
+      const e = info(await err(h.commands.create(admin(), o.id)));
+      h.repo.switchOverride = original;
+      expect([e.status, e.code, e.violations]).toEqual([
+        422,
+        'DELIVERY_ORDER_NOT_ELIGIBLE',
+        ['ORDER_HAS_COURIER_SHIPMENT'],
+      ]);
+      expect(h.repo.deliveries.size).toBe(0);
+    });
+
     it.each([
       ['PICKUP', { fulfillmentType: 'PICKUP' }, ['ORDER_NOT_DELIVERY']],
-      ['PEDIDOSYA', { deliveryProvider: 'PEDIDOSYA' }, ['ORDER_PROVIDER_NOT_OWN']],
+      // PedidosYa solo pasa a reparto propio si la sucursal lo habilitó (por defecto, apagado) y no hay envío vivo.
+      [
+        'PEDIDOSYA con reparto propio apagado',
+        { deliveryProvider: 'PEDIDOSYA' },
+        ['OWN_DELIVERY_DISABLED'],
+      ],
+      [
+        'PEDIDOSYA con envío de PedidosYa vivo',
+        { deliveryProvider: 'PEDIDOSYA', ownEnabled: true, courierActive: true },
+        ['ORDER_HAS_COURIER_SHIPMENT'],
+      ],
       ['pending', { status: 'pending' }, ['ORDER_STATUS_NOT_DISPATCHABLE']],
       ['on_the_way', { status: 'on_the_way' }, ['ORDER_STATUS_NOT_DISPATCHABLE']],
       ['cancelled', { status: 'cancelled' }, ['ORDER_STATUS_NOT_DISPATCHABLE']],

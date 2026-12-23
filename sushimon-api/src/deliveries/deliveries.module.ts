@@ -6,8 +6,11 @@ import { DbGate, splitGateBudget } from '../common/concurrency/db-gate.js';
 import { privateNoStoreMiddleware } from '../common/http/cache-control.js';
 import type { Env } from '../config/env.js';
 import { OrdersModule } from '../orders/orders.module.js';
+import { PedidosYaModule } from '../pedidosya/pedidosya.module.js';
 import { RidersModule } from '../riders/riders.module.js';
+import { AdminCourierShipmentsController } from './admin-courier-shipments.controller.js';
 import { AdminDeliveriesController } from './admin-deliveries.controller.js';
+import { CourierDispatchService } from './courier-dispatch.service.js';
 import { DeliveriesCommandsService } from './deliveries-commands.service.js';
 import { DeliveriesQueriesService } from './deliveries-queries.service.js';
 import { DeliveriesRepository } from './deliveries.repository.js';
@@ -20,9 +23,10 @@ import { DELIVERIES_DB_GATE, deliveriesBusy } from './delivery-errors.js';
  * `StaffGuard` y `PrismaService` vienen de módulos globales. Sin PedidosYa, cobro del motorista, GPS ni notificaciones.
  */
 @Module({
-  imports: [AuditModule, RidersModule, OrdersModule],
-  controllers: [AdminDeliveriesController],
+  imports: [AuditModule, RidersModule, OrdersModule, PedidosYaModule],
+  controllers: [AdminDeliveriesController, AdminCourierShipmentsController],
   providers: [
+    CourierDispatchService,
     DeliveriesRepository,
     DeliveriesQueriesService,
     DeliveriesCommandsService,

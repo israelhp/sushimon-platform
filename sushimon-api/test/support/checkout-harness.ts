@@ -1,3 +1,5 @@
+import type { PointShippingQuotePort } from '../../src/delivery-coverage/point-shipping-quote.port.js';
+import { UnavailablePointQuoteAdapter } from '../../src/delivery-coverage/pedidosya-point-quote.adapter.js';
 import { NotFoundException } from '@nestjs/common';
 import type { Principal } from '../../src/auth/auth.types.js';
 import { BranchOffersService } from '../../src/branch-products/branch-offers.service.js';
@@ -100,7 +102,13 @@ export const ownZone = (baseFee = '15.00') =>
  * Cotizador REAL (F19) sobre el mundo en memoria de F13/F15 (`promotionsHarness`), y dobles
  * mínimos para horario (F08), cobertura (F09), direcciones (F05) y municipios. Cuenta consultas para el presupuesto.
  */
-export function checkoutHarness(opts: { secret?: string | undefined; gate?: DbGate } = {}) {
+export function checkoutHarness(
+  opts: {
+    secret?: string | undefined;
+    gate?: DbGate;
+    pointQuote?: PointShippingQuotePort;
+  } = {},
+) {
   const base = promotionsHarness();
   const { world, clock, candidates, evaluator } = base;
   // Productos extra para casos: agotado y con precio por sucursal.
@@ -184,6 +192,7 @@ export function checkoutHarness(opts: { secret?: string | undefined; gate?: DbGa
     clock,
     gate,
     opts.secret,
+    opts.pointQuote ?? new UnavailablePointQuoteAdapter(),
   );
 
   const body = (over: Partial<CheckoutQuoteRequestDto> = {}): CheckoutQuoteRequestDto => ({
