@@ -33,6 +33,9 @@ auditConfig:
 # Retirar cuando Prisma publique una versión que ya dependa de effect >= 3.22.1.
 # GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh, GHSA-w3gc-668g-rf8f (inyección de comandos/argumentos en Windows en `cross-spawn` 7.0.x, transitiva de prisma > @prisma/dev > foreground-child): se fuerza >= 7.1.1.
 # Retirar cuando Prisma publique una versión que ya dependa de cross-spawn >= 7.1.1.
+# GHSA-f763-mv98-7rv9 (inyección SQL de `mysql2` <= 3.24.6 con el modo SQL NO_BACKSLASH_ESCAPES, transitiva de prisma > mysql2; el proyecto usa
+# PostgreSQL y no la ejecuta, pero `pnpm audit` la cuenta): se fuerza >= 3.25.0. Retirar cuando Prisma publique una versión que ya dependa de mysql2 >= 3.25.0.
 overrides:
   'effect@<3.22.1': '^3.22.1'
   'cross-spawn@>=7.0.0 <7.1.1': '^7.1.1'
+  'mysql2@<3.25.0': '^3.25.0'
