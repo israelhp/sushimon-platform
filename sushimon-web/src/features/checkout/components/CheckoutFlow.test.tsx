@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MockScenario } from '@/mocks/scenarios';
 import type { MockStore } from '@/mocks/store';
 import { cartInput } from '@/test/cart';
+import { DELIVERY_POINT } from '@/test/delivery-point';
 import { renderStore } from '@/test/store-providers';
 import { CheckoutPage } from './CheckoutPage';
 
@@ -33,7 +34,12 @@ async function openCheckout({
   const view = await renderStore(<CheckoutPage />, { scenario, prepareStore });
   await act(async () => {
     for (const [id, qty] of lines) view.api().cart.add(cartInput(id, qty));
-    view.api().mode.setMode({ type: 'delivery', branchId: 'sucursal-1', address: null });
+    view.api().mode.setMode({
+      type: 'delivery',
+      branchId: 'sucursal-1',
+      address: null,
+      location: DELIVERY_POINT,
+    });
   });
   return view;
 }
@@ -107,13 +113,13 @@ describe('checkout · estados de pantalla', () => {
     const user = userEvent.setup();
     await openCheckout({ lines: [['dumplings', 1]] });
     await screen.findAllByText('Dumplings');
-    // El total es el del servidor: producto + tarifa de envío de la zona (todo pedido es a domicilio).
+    // Sin dirección ni punto aún no hay cotización de envío: el resumen muestra el subtotal estimado (el envío lo cotiza PedidosYa).
     await waitFor(() =>
-      expect(screen.getAllByTestId('summary-total')[0]).toHaveTextContent('Q68.00'),
+      expect(screen.getAllByTestId('summary-total')[0]).toHaveTextContent('Q53.00'),
     );
     await user.click(screen.getByRole('button', { name: 'Agregar uno de Dumplings' }));
     await waitFor(() =>
-      expect(screen.getAllByTestId('summary-total')[0]).toHaveTextContent('Q121.00'),
+      expect(screen.getAllByTestId('summary-total')[0]).toHaveTextContent('Q106.00'),
     );
   });
 });
@@ -163,6 +169,7 @@ describe('checkout · paso 1 explica SIEMPRE el bloqueo (U2)', () => {
         type: 'delivery',
         branchId: 'sucursal-1',
         address: null,
+        location: DELIVERY_POINT,
       });
     });
     const summary = (await screen.findAllByRole('region', { name: /Resumen/i }))[0]!;
@@ -206,18 +213,19 @@ describe('checkout · entrega y validaciones', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Envío' })).toBeInTheDocument();
   });
 
-  it('a domicilio exige zona válida (no existen la 20, 22 ni 23)', async () => {
+  it('solo pide la dirección exacta: sin departamento, municipio ni zona', async () => {
     const user = userEvent.setup();
     await openCheckout();
     await toStep(user, 'Entrega');
     // Hay dos "Cambiar" (datos de contacto y dirección): la dirección es el segundo.
     await user.click(screen.getAllByRole('button', { name: 'Cambiar' })[1]!);
-    const zone = await screen.findByLabelText('Zona');
-    expect(within(zone).queryByRole('option', { name: 'Zona 22' })).not.toBeInTheDocument();
-    await user.selectOptions(zone, '');
+    const line = await screen.findByLabelText('Dirección exacta');
+    expect(screen.queryByLabelText('Departamento')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Municipio')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Zona')).not.toBeInTheDocument();
+    await user.clear(line);
     await next(user, /Continuar a envío/i);
-    expect(screen.getByLabelText('Zona')).toHaveAttribute('aria-invalid', 'true');
-    expect(screen.getAllByText('Indicá la zona.').length).toBeGreaterThan(0);
+    expect(screen.getByLabelText('Dirección exacta')).toHaveAttribute('aria-invalid', 'true');
   });
 
   it('ADR-0036: la entrega es solo a domicilio e inmediata (no hay recoger ni programar)', async () => {
@@ -251,8 +259,9 @@ describe('checkout · sucursal que no recibe pedidos (F08, solo UI)', () => {
     const user = userEvent.setup();
     await openCheckout({ scenario: 'branch-closed' });
     await toStep(user, 'Entrega');
+    // el aviso dice cuándo abrimos, con la apertura que calcula el servidor
     expect(
-      await screen.findByText(/No hay sucursales abiertas en este momento/),
+      await screen.findByText('Estamos cerrados. Abrimos mañana a las 1:00 p. m.'),
     ).toBeInTheDocument();
     await user.click(screen.getAllByRole('button', { name: 'Cambiar' })[0]!);
     await user.clear(await screen.findByLabelText('Nombre del cliente'));
@@ -286,53 +295,27 @@ describe('checkout · sucursal que no recibe pedidos (F08, solo UI)', () => {
 });
 
 describe('checkout · envío y cobertura', () => {
-  it('muestra la tarifa propia que devuelve el servidor para la zona (sin niveles ni tiempos inventados)', async () => {
+  it('muestra la tarifa que cotiza PedidosYa para el punto (sin niveles ni tiempos inventados)', async () => {
     const user = userEvent.setup();
     await openCheckout();
     await toStep(user, 'Envío');
     expect(await screen.findByTestId('shipping-fee')).toHaveTextContent('Q15.00');
     expect(screen.queryByText(/Tiempo estimado de entrega/)).not.toBeInTheDocument();
     expect(screen.queryByText(/Zona cercana/)).not.toBeInTheDocument();
-    // PedidosYa NUNCA se presenta como disponible ni seleccionable (sin integración verificada).
+    // Con un punto, PedidosYa es el único proveedor y viene elegido (cotización simulada, rotulada).
     const py = screen.getByRole('radio', { name: /PedidosYa/ });
-    expect(py).toBeDisabled();
-    expect(py).toHaveAttribute('data-status', 'unknown');
+    expect(py).toBeChecked();
+    expect(py).toHaveAttribute('data-status', 'available');
+    expect(screen.queryByRole('radio', { name: /Entrega propia/ })).not.toBeInTheDocument();
     // Resumen: Q53 + Q15 de envío (valores del SERVIDOR).
     await waitFor(() =>
       expect(screen.getAllByTestId('summary-total')[0]).toHaveTextContent('Q68.00'),
     );
   });
 
-  it('PedidosYa no verificable y sin zona propia: «no podemos confirmar»; no continúa y no ofrece recoger', async () => {
+  it('PedidosYa sin cotización (apagado): «no podemos confirmar»; no continúa y no ofrece recoger', async () => {
     const user = userEvent.setup();
-    const view = await openCheckout();
-    await toStep(user, 'Entrega');
-    await user.click(screen.getAllByRole('button', { name: 'Cambiar' })[1]!);
-    await user.selectOptions(
-      await screen.findByLabelText('Municipio'),
-      await screen.findByRole('option', { name: 'Palencia' }),
-    );
-    await next(user, /Continuar a envío/i);
-    expect(
-      await screen.findByText(/Por ahora no podemos confirmar si llegamos a esa dirección/),
-    ).toBeInTheDocument();
-    expect(screen.queryByText(/Por ahora no llegamos a esa dirección\./)).not.toBeInTheDocument();
-
-    expect(screen.getAllByRole('button', { name: /Continuar a pago/i })[0]).toHaveAttribute(
-      'aria-disabled',
-      'true',
-    );
-    expect(heading()).toHaveTextContent('Envío');
-
-    // Solo se informa: sin ofrecer recoger en sucursal ni programar (ADR-0036).
-    expect(screen.queryByRole('button', { name: /Recoger/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Programar/ })).not.toBeInTheDocument();
-    expect(view.api().mode.mode.type).toBe('delivery');
-  });
-
-  it('sin cobertura propia y PedidosYa deshabilitado: «por ahora no llegamos a esa dirección», sin alternativas', async () => {
-    const user = userEvent.setup();
-    await openCheckout({
+    const view = await openCheckout({
       prepareStore: (store) => {
         for (const id of ['sucursal-1', 'sucursal-2', 'sucursal-3']) {
           store.deliverySettings[id] = {
@@ -343,39 +326,20 @@ describe('checkout · envío y cobertura', () => {
         }
       },
     });
-    await toStep(user, 'Entrega');
-    await user.click(screen.getAllByRole('button', { name: 'Cambiar' })[1]!);
-    await user.selectOptions(
-      await screen.findByLabelText('Municipio'),
-      await screen.findByRole('option', { name: 'Palencia' }),
-    );
-    await next(user, /Continuar a envío/i);
-    expect(await screen.findByText('Por ahora no llegamos a esa dirección.')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Recoger|Programar/ })).not.toBeInTheDocument();
-    expect(screen.queryByText(/WhatsApp/i)).not.toBeInTheDocument();
+    await toStep(user, 'Envío');
+    expect(
+      await screen.findByText(/Por ahora no podemos confirmar si llegamos a esa dirección/),
+    ).toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: /Continuar a pago/i })[0]).toHaveAttribute(
       'aria-disabled',
       'true',
     );
     expect(heading()).toHaveTextContent('Envío');
-  });
 
-  it('un departamento sin municipios cargados avisa y exige elegir un municipio válido', async () => {
-    const user = userEvent.setup();
-    await openCheckout();
-    await toStep(user, 'Entrega');
-    await user.click(screen.getAllByRole('button', { name: 'Cambiar' })[1]!);
-    await user.selectOptions(await screen.findByLabelText('Departamento'), 'Escuintla');
-    expect(
-      (
-        await screen.findAllByText(
-          /solo ofrecemos entrega a domicilio en el departamento de Guatemala/,
-        )
-      ).length,
-    ).toBeGreaterThan(0);
-    await next(user, /Continuar a envío/i);
-    expect(screen.getByText('Indicá el municipio.')).toBeInTheDocument();
-    expect(heading()).toHaveTextContent('Entrega');
+    // Solo se informa: sin ofrecer recoger en sucursal ni programar (ADR-0036).
+    expect(screen.queryByRole('button', { name: /Recoger/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Programar/ })).not.toBeInTheDocument();
+    expect(view.api().mode.mode.type).toBe('delivery');
   });
 
   it('con la sucursal cerrada bloquea el pedido y avisa cuándo abre, sin ofrecer programar', async () => {
@@ -517,6 +481,7 @@ describe('checkout · persistencia del progreso', () => {
         type: 'delivery',
         branchId: 'sucursal-1',
         address: null,
+        location: DELIVERY_POINT,
       });
     });
     expect(await screen.findByRole('heading', { level: 1, name: 'Pago' })).toBeInTheDocument();
@@ -533,6 +498,7 @@ describe('checkout · inglés', () => {
         type: 'delivery',
         branchId: 'sucursal-1',
         address: null,
+        location: DELIVERY_POINT,
       });
     });
     expect(await screen.findByText('Step 1 of 5')).toBeInTheDocument();

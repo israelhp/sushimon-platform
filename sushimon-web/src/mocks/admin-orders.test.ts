@@ -158,7 +158,7 @@ describe('availableActionsFor (§4.2)', () => {
     ]);
   });
 
-  it('dispatch (F28): propia con deliveries.assign → habilitada; sin permiso → NO_PERMISSION; PedidosYa → PROVIDER_BLOCKED_EXTERNAL', () => {
+  it('dispatch (F28): propia y PedidosYa con deliveries.assign → habilitada; sin permiso → NO_PERMISSION', () => {
     const find = (provider: 'OWN' | 'PEDIDOSYA' | null, can: () => boolean) =>
       availableActionsFor(rule('ready', 'DELIVERY', provider), can).find(
         (a) => a.action === 'dispatch',
@@ -169,11 +169,16 @@ describe('availableActionsFor (§4.2)', () => {
       enabled: false,
       disabledReason: 'NO_PERMISSION',
     });
-    // PedidosYa sigue BLOCKED_EXTERNAL aunque tenga todos los permisos (F29).
+    // PedidosYa también se despacha (pedir repartidor o motorista propio): sigue a `deliveries.assign`.
     expect(find('PEDIDOSYA', all)).toEqual({
       action: 'dispatch',
+      enabled: true,
+      disabledReason: null,
+    });
+    expect(find('PEDIDOSYA', none)).toEqual({
+      action: 'dispatch',
       enabled: false,
-      disabledReason: 'PROVIDER_BLOCKED_EXTERNAL',
+      disabledReason: 'NO_PERMISSION',
     });
     // `DISPATCH_NOT_AVAILABLE` solo para un proveedor desconocido (valor heredado).
     expect(find(null, all)).toEqual({

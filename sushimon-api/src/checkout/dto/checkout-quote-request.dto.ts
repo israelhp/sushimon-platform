@@ -7,6 +7,7 @@ import {
   IsDefined,
   IsIn,
   IsInt,
+  IsNumber,
   IsOptional,
   ValidateIf,
   IsString,
@@ -15,6 +16,7 @@ import {
   Max,
   MaxLength,
   Min,
+  MinLength,
   ValidateNested,
 } from 'class-validator';
 import { MAX_LINE_QUANTITY } from '../checkout-policy.js';
@@ -59,6 +61,49 @@ export class CartQuoteInputDto {
   lines!: CartLineInputDto[];
 }
 
+/** Punto de entrega (cotización por punto, ADR-0013 addendum): sin departamento, municipio ni zona. */
+export class CheckoutDeliveryPointDto {
+  @ApiProperty({ type: String, minLength: 5, maxLength: 200 })
+  @IsString({ message: 'deliveryPoint.addressLine: debe ser texto' })
+  @MinLength(5, { message: 'deliveryPoint.addressLine: mínimo 5 caracteres' })
+  @MaxLength(200, { message: 'deliveryPoint.addressLine: máximo 200 caracteres' })
+  addressLine!: string;
+
+  @ApiPropertyOptional({ type: String, maxLength: 200 })
+  @OptionalNotNull()
+  @IsString({ message: 'deliveryPoint.referenceNote: debe ser texto' })
+  @MaxLength(200, { message: 'deliveryPoint.referenceNote: máximo 200 caracteres' })
+  referenceNote?: string;
+
+  @ApiProperty({ type: Number, minimum: -90, maximum: 90 })
+  @IsNumber({}, { message: 'deliveryPoint.latitude: debe ser un número' })
+  @Min(-90, { message: 'deliveryPoint.latitude: mínimo -90' })
+  @Max(90, { message: 'deliveryPoint.latitude: máximo 90' })
+  latitude!: number;
+
+  @ApiProperty({ type: Number, minimum: -180, maximum: 180 })
+  @IsNumber({}, { message: 'deliveryPoint.longitude: debe ser un número' })
+  @Min(-180, { message: 'deliveryPoint.longitude: mínimo -180' })
+  @Max(180, { message: 'deliveryPoint.longitude: máximo 180' })
+  longitude!: number;
+
+  @ApiPropertyOptional({ type: String, enum: ['GPS', 'MAP', 'MANUAL'] })
+  @OptionalNotNull()
+  @IsIn(['GPS', 'MAP', 'MANUAL'], { message: 'deliveryPoint.locationSource: GPS, MAP o MANUAL' })
+  locationSource?: 'GPS' | 'MAP' | 'MANUAL';
+
+  @ApiProperty({ type: String, minLength: 2, maxLength: 70 })
+  @IsString({ message: 'deliveryPoint.recipientName: debe ser texto' })
+  @MinLength(2, { message: 'deliveryPoint.recipientName: mínimo 2 caracteres' })
+  @MaxLength(70, { message: 'deliveryPoint.recipientName: máximo 70 caracteres' })
+  recipientName!: string;
+
+  @ApiProperty({ type: String, example: '+50255551234' })
+  @IsString({ message: 'deliveryPoint.recipientPhone: debe ser texto' })
+  @Matches(/^\+?[0-9 ()-]{6,20}$/, { message: 'deliveryPoint.recipientPhone: formato no válido' })
+  recipientPhone!: string;
+}
+
 export class CheckoutFulfillmentInputDto {
   /** ADR-0036: solo `DELIVERY`; `PICKUP` (u otro valor) => 400 de validación, sin código de error nuevo. */
   @ApiProperty({ type: String, enum: ['DELIVERY'] })
@@ -74,6 +119,12 @@ export class CheckoutFulfillmentInputDto {
   @OptionalNotNull()
   @IsUUID('all', { message: 'municipalityId: debe ser un UUID' })
   municipalityId?: string;
+
+  @ApiPropertyOptional({ type: CheckoutDeliveryPointDto })
+  @OptionalNotNull()
+  @ValidateNested()
+  @Type(() => CheckoutDeliveryPointDto)
+  deliveryPoint?: CheckoutDeliveryPointDto;
 
   @ApiPropertyOptional({ type: String, nullable: true, maxLength: 60 })
   @IsOptional()

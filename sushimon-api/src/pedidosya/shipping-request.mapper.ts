@@ -1,7 +1,8 @@
 /**
  * Mapeo PEDIDO -> `EstimationShippingRequest` del contrato oficial (v3.json). Función pura, sin red.
  *
- * Política TEST ONLY (docs/integrations/pedidosya/security.md): NINGÚN dato personal del cliente viaja a PedidosYa.
+ * Política TEST ONLY (docs/integrations/pedidosya/security.md): por defecto NINGÚN dato personal del cliente viaja a PedidosYa
+ * (excepción autorizada: la cotización por punto pasa `dropOff.contact`, ADR-0038 adenda 2026-12-14).
  * El contacto de entrega (nombre, teléfono, instrucciones) y `notificationMail` NO se copian del pedido: se usan valores
  * ficticios fijos. Tampoco se envía `collectMoney` (cobro en el punto de entrega). La dirección de entrega sí se envía
  * porque la ruta no se puede calcular sin ella; en desarrollo son datos de prueba.
@@ -41,6 +42,11 @@ export interface ShipmentOrderSource {
     zone: string | null;
     latitude: string | null;
     longitude: string | null;
+    /**
+     * Contacto REAL del destinatario (solo cotización por punto, autorizado por el propietario el 2026-12-14 para TEST:
+     * `docs/integrations/pedidosya/security.md`). Ausente => se usa el contacto ficticio (flujo por pedido).
+     */
+    contact?: { name: string; phone: string };
   };
   branch: {
     name: string;
@@ -106,8 +112,8 @@ export function buildEstimateRequest(
         addressStreet: cut(src.dropOff.addressLine, 255),
         ...(src.dropOff.zone ? { addressAdditional: cut(src.dropOff.zone, 150) } : {}),
         city: cut(src.dropOff.municipalityName, 255),
-        phone: TEST_CONTACT_PHONE,
-        name: TEST_CONTACT_NAME,
+        phone: src.dropOff.contact ? safePhone(src.dropOff.contact.phone) : TEST_CONTACT_PHONE,
+        name: src.dropOff.contact ? cut(src.dropOff.contact.name, 70) : TEST_CONTACT_NAME,
         ...(dropLat !== undefined && dropLng !== undefined
           ? { latitude: dropLat, longitude: dropLng }
           : {}),

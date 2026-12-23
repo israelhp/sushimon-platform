@@ -6,6 +6,7 @@ import { useState, type Dispatch, type SetStateAction } from 'react';
 import { cn } from '@/lib/cn';
 import type { Address, StoreConfig } from '@/lib/data-access/models';
 import { GoogleLogo } from '@/features/store-shell/components/GoogleLogo';
+import { useAvailabilityText } from '@/features/branch-schedule/use-availability-text';
 import { useAuthModal } from '@/features/store-shell/store-shell-context';
 import { formatAddress, hasAnyError, type AddressForm } from '../checkout-model';
 import { useCheckoutDraft } from '../checkout-context';
@@ -17,8 +18,6 @@ import { ChangeButton, ChoiceCard, Field, useCheckoutSteps } from './parts';
 
 /** Opciones del paso Entrega que no forman parte del pedido (guardar dirección: al continuar; perfil/recordar: tras confirmar). */
 export interface CheckoutExtras {
-  saveAddress: boolean;
-  addressLabel: 'home' | 'work' | 'other';
   updateProfile: boolean;
   remember: boolean;
 }
@@ -60,7 +59,8 @@ export function DeliveryStep({
   const steps = useCheckoutSteps();
   const { draft, dispatch } = useCheckoutDraft();
   const authModal = useAuthModal();
-  const { config, contactErrors, addressErrors, addresses, signedIn, identityPending } = data;
+  const availabilityText = useAvailabilityText();
+  const { contactErrors, addressErrors, addresses, signedIn, identityPending } = data;
   const show = draft.showErrors;
 
   const [editContact, setEditContact] = useState(() => hasAnyError(contactErrors));
@@ -73,13 +73,6 @@ export function DeliveryStep({
   const zoneWord = t('checkoutFlow.zoneInline');
   const saved = addresses.length > 0;
   const other = draft.addressId === 'other';
-  const alreadySaved = addresses.some(
-    (a) =>
-      a.line.trim().toLowerCase() === draft.address.line.trim().toLowerCase() &&
-      a.municipality === draft.address.municipality &&
-      a.zone === draft.address.zone,
-  );
-  const showSaveAddress = signedIn && (!saved || other) && !alreadySaved;
   const labelOf = (a: Address) =>
     (a.label === 'other' && a.customLabel.trim()) || t(`addr.labels.${a.label}`);
 
@@ -99,7 +92,7 @@ export function DeliveryStep({
     } else {
       dispatch({
         type: 'fill-address',
-        address: { ...draft.address, zone: '', line: '', references: '' },
+        address: { ...draft.address, line: '', references: '' },
         addressId: 'other',
         location: null,
       });
@@ -111,7 +104,11 @@ export function DeliveryStep({
     <section aria-label={steps[1]} className="flex flex-col gap-6">
       {data.allClosed ? (
         <p className="notice notice-warn" role="status">
-          {t('mode.allClosed')}
+          {data.nextOpening
+            ? t('mode.closedOpens', {
+                when: availabilityText.when(data.nextOpening.at, data.nextOpening.serverTime),
+              })
+            : t('mode.allClosed')}
         </p>
       ) : null}
 
@@ -262,7 +259,7 @@ export function DeliveryStep({
             <div className="rounded-2xl border border-line bg-surface p-4 text-[14px] shadow-card">
               <p className="m-0 flex items-start gap-1.5">
                 <MapPin className="mt-0.5 h-4 w-4 flex-none text-secondary" aria-hidden="true" />{' '}
-                {formatAddress(draft.address, zoneWord)}
+                {draft.address.line}
               </p>
               {draft.address.references ? (
                 <p className="m-0 mt-1 pl-[22px] text-muted">{draft.address.references}</p>
@@ -274,7 +271,6 @@ export function DeliveryStep({
                 value={draft.address}
                 onChange={(patch) => dispatch({ type: 'address', patch })}
                 errors={addressErr}
-                config={config as StoreConfig | undefined}
               />
               <div className="sm:col-span-2">
                 <p className="m-0 text-[12px] leading-snug text-muted">
@@ -287,44 +283,6 @@ export function DeliveryStep({
         <div className="mt-3 grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2">
           <DeliveryLocation data={data} />
         </div>
-        {showSaveAddress ? (
-          <div className="mt-3 rounded-xl bg-subtle px-3.5 py-2.5">
-            <label className="flex min-h-[40px] cursor-pointer items-center gap-3 text-[14px] font-bold">
-              <input
-                type="checkbox"
-                className="h-5 w-5 flex-none accent-[rgb(var(--secondary))]"
-                checked={extras.saveAddress}
-                onChange={(e) => setExtras((x) => ({ ...x, saveAddress: e.target.checked }))}
-              />
-              {t('checkout.saveThisAddress')}
-            </label>
-            {extras.saveAddress ? (
-              <div
-                role="radiogroup"
-                aria-label={t('addr.labelLabel')}
-                className="mt-1 flex flex-wrap gap-2 pl-8"
-              >
-                {(['home', 'work', 'other'] as const).map((label) => (
-                  <button
-                    key={label}
-                    type="button"
-                    role="radio"
-                    aria-checked={extras.addressLabel === label}
-                    onClick={() => setExtras((x) => ({ ...x, addressLabel: label }))}
-                    className={cn(
-                      'min-h-[34px] rounded-full border px-3 text-[13px] font-extrabold',
-                      extras.addressLabel === label
-                        ? 'border-secondary bg-secondary text-onsecondary'
-                        : 'border-line bg-surface',
-                    )}
-                  >
-                    {t(`addr.labels.${label}`)}
-                  </button>
-                ))}
-              </div>
-            ) : null}
-          </div>
-        ) : null}
       </div>
 
       {!signedIn && !identityPending ? (

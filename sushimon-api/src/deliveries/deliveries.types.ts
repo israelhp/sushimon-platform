@@ -98,6 +98,10 @@ export interface OrderForDelivery {
   deliveryProvider: string | null;
   updatedAt: Date;
   existing: { id: string; status: string; version: number } | null;
+  /** `branch_delivery_settings.own_delivery_zones_enabled` de la sucursal del pedido (ausente = apagado). */
+  ownEnabled: boolean;
+  /** El pedido tiene un envío de PedidosYa vivo (PENDING | ESTIMATED | CREATED): no admite motorista propio. */
+  courierActive: boolean;
 }
 
 export interface RiderLock {
@@ -151,6 +155,11 @@ export interface DeliveriesTx {
   readDeliveryLocked(id: string): Promise<DeliveryRow | null>;
   /** Pedido (alcance de `deliveries.read` EN SQL) con la entrega existente. Sin bloqueo. */
   readOrderForCreate(orderId: string, branchIds: string[] | null): Promise<OrderForDelivery | null>;
+  /**
+   * Pasa un pedido PEDIDOSYA aún no despachado a reparto propio (la tarifa cotizada no cambia). La BD solo lo admite dentro de esta
+   * transacción (`app.allow_provider_switch`), sin envío de PedidosYa vivo y con el pedido aceptado/en preparación/listo. `false` = 0 filas.
+   */
+  switchProviderToOwn(orderId: string): Promise<boolean>;
   /** `INSERT … ON CONFLICT (order_id) DO NOTHING` + historial `created` en UNA sentencia. `null` = ya existía (carrera). */
   insert(orderId: string, branchId: string, changedBy: string): Promise<DeliveryRow | null>;
   /** CAS por `version` y estado + fila de historial en UNA sentencia. `null` = 0 filas. */

@@ -156,9 +156,15 @@ function parseBody(req: Req): ParsedOrder {
     if (!isObj(d)) issues.push('deliveryAddress: inválido');
     else {
       for (const key of Object.keys(d)) {
-        if (!['addressLine', 'referenceNote'].includes(key))
+        if (
+          !['addressLine', 'referenceNote', 'latitude', 'longitude', 'locationSource'].includes(key)
+        )
           issues.push(`deliveryAddress.${key}: campo no permitido`);
       }
+      // Contrato: el punto va completo (ambas coordenadas) y `locationSource` solo con ellas.
+      const hasLat = typeof d.latitude === 'number';
+      if (hasLat !== (typeof d.longitude === 'number') || (!hasLat && d.locationSource))
+        issues.push('deliveryAddress: latitude y longitude van juntas');
       const line = str(d.addressLine).trim();
       if (line.length < 1 || line.length > 200 || hasControl(line))
         issues.push('deliveryAddress.addressLine: 1–200 caracteres');
@@ -480,12 +486,13 @@ export const createPlacedOrder: Handler = (req): OrderCreated => {
     });
   }
   const saved = typeof f.customerAddressId === 'string';
-  if (parsed.deliveryAddress && saved) {
+  const point = isObj(f.deliveryPoint) ? f.deliveryPoint : null;
+  if (parsed.deliveryAddress && (saved || point)) {
     problem(400, undefined, 'Datos inválidos', {
-      details: ['deliveryAddress: no se admite con una dirección guardada'],
+      details: ['deliveryAddress: no se admite con una dirección guardada ni con deliveryPoint'],
     });
   }
-  if (!saved && !parsed.deliveryAddress) {
+  if (!saved && !point && !parsed.deliveryAddress) {
     problem(400, undefined, 'Datos inválidos', {
       details: ['deliveryAddress: obligatoria a domicilio'],
     });
@@ -524,7 +531,9 @@ export const createPlacedOrder: Handler = (req): OrderCreated => {
   }
   const after = evidenceOf(fresh);
   if (!after) problem(422, 'QUOTE_INVALID', 'No se pudo verificar la cotización');
-  if (after.provider !== null && after.provider !== 'OWN') {
+  // Con `deliveryPoint` el único proveedor es PedidosYa (cotizado, simulado); en otro caso solo OWN.
+  const allowedProvider = point ? 'PEDIDOSYA' : 'OWN';
+  if (after.provider !== null && after.provider !== allowedProvider) {
     problem(422, 'DELIVERY_PROVIDER_NOT_SELECTABLE', 'Ese proveedor de entrega no está disponible');
   }
   if (evidence.inputHash !== after.inputHash)
@@ -552,7 +561,18 @@ export const createPlacedOrder: Handler = (req): OrderCreated => {
   } | null = null;
   let draftPlace: Parameters<typeof buildDraft>[4] = null;
   const zone = typeof f.zone === 'string' ? f.zone : null;
-  if (saved) {
+  if (point) {
+    const line = str(point.addressLine).trim();
+    const refs = str(point.referenceNote).trim();
+    place = { municipalityName: 'Guatemala', zone: null, addressLine: line, referenceNote: refs };
+    draftPlace = {
+      department: 'Guatemala',
+      municipality: 'Guatemala',
+      zone: '',
+      line,
+      references: refs,
+    };
+  } else if (saved) {
     const stored = account?.addresses.find((a) => a.id === f.customerAddressId);
     if (!stored) problem(404, undefined, 'Dirección no encontrada');
     place = {

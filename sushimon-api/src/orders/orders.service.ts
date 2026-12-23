@@ -308,10 +308,10 @@ export class OrdersService {
     }
     const { fulfillment, deliveryAddress } = body;
     // ADR-0036: todo pedido es a domicilio (el DTO ya rechazó cualquier `type` distinto de `DELIVERY`).
-    if (fulfillment.customerAddressId !== undefined) {
+    if (fulfillment.customerAddressId !== undefined || fulfillment.deliveryPoint !== undefined) {
       if (deliveryAddress !== undefined) {
         throw new BadRequestException([
-          'deliveryAddress: no se admite con customerAddressId (se copia la dirección guardada)',
+          'deliveryAddress: no se admite con customerAddressId ni deliveryPoint (la dirección ya viene en la entrada)',
         ]);
       }
     } else if (deliveryAddress === undefined) {
@@ -403,9 +403,10 @@ export class OrdersService {
       customerName: input.contact.fullName,
       customerPhone: input.contact.phone,
       customerEmail: input.contact.email,
-      // ADR-0036: toda fila nueva es DELIVERY (la 0024 lo exige con CHECK); entrega propia (`OWN`) es el único proveedor creable.
+      // ADR-0036: toda fila nueva es DELIVERY (la 0024 lo exige con CHECK). Proveedor: `OWN` o, con `deliveryPoint`, `PEDIDOSYA` (TEST).
       fulfillmentType: 'DELIVERY',
-      deliveryProvider: 'OWN',
+      deliveryProvider:
+        quote.fulfillment.delivery?.selectedProvider === 'PEDIDOSYA' ? 'PEDIDOSYA' : 'OWN',
       notes: input.notes,
       subtotal: quote.subtotal,
       discountTotal: quote.discountTotal,

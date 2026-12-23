@@ -120,6 +120,8 @@ export const mockRoutes: MockRoutes<MockStore, MockContext> = {
   // F28: entregas propias (contrato `admin-deliveries`); el despacho de PedidosYa sigue SIMULADO en `/v1/backoffice/deliveries`
   'GET /v1/admin/deliveries': adminDeliveries.listAdminDeliveries,
   'POST /v1/admin/deliveries': adminDeliveries.createAdminDelivery,
+  'GET /v1/admin/orders/:orderId/courier-shipment': adminDeliveries.getAdminOrderCourierShipment,
+  'POST /v1/admin/orders/:orderId/courier-shipment': adminDeliveries.requestAdminOrderCourier,
   'GET /v1/admin/deliveries/:id': adminDeliveries.getAdminDelivery,
   'POST /v1/admin/deliveries/:id/assign-own-rider': adminDeliveries.assignOwnRiderToAdminDelivery,
   'POST /v1/admin/deliveries/:id/unassign-rider': adminDeliveries.unassignRiderFromAdminDelivery,

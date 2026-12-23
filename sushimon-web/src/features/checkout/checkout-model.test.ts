@@ -42,29 +42,15 @@ describe('validación de contacto', () => {
 });
 
 describe('validación de dirección', () => {
-  it('exige zona solo en la Ciudad de Guatemala y descarta zonas inexistentes', () => {
+  it('solo pide la dirección exacta: departamento, municipio y zona ya no se validan', () => {
     const base = { ...EMPTY_ADDRESS, line: '6a avenida 10-50' };
-    expect(validateAddress(base, [20, 22, 23]).zone).toBe('validation.zone');
-    expect(validateAddress({ ...base, zone: '22' }, [20, 22, 23]).zone).toBe('mode.errZoneInvalid');
-    expect(validateAddress({ ...base, zone: '30' }, [20, 22, 23]).zone).toBe('mode.errZoneInvalid');
-    expect(hasAnyError(validateAddress({ ...base, zone: '10' }, [20, 22, 23]))).toBe(false);
-    expect(hasAnyError(validateAddress({ ...base, municipality: 'Mixco' }, [20, 22, 23]))).toBe(
-      false,
-    );
+    expect(hasAnyError(validateAddress(base))).toBe(false);
+    expect(hasAnyError(validateAddress({ ...base }))).toBe(false);
   });
 
-  it('pide departamento, municipio y una dirección de al menos 5 caracteres', () => {
-    const errors = validateAddress({
-      ...EMPTY_ADDRESS,
-      department: '',
-      municipality: '',
-      line: 'ab',
-    });
-    expect(errors).toMatchObject({
-      department: 'validation.department',
-      municipality: 'validation.municipality',
-      address: 'validation.address',
-    });
+  it('exige una dirección de al menos 5 caracteres', () => {
+    expect(validateAddress({ line: 'ab' })).toEqual({ address: 'validation.address' });
+    expect(validateAddress({ line: '     ' })).toEqual({ address: 'validation.address' });
   });
 
   it('normaliza la zona para el contrato y arma el texto', () => {

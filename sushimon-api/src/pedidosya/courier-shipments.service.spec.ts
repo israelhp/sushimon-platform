@@ -17,6 +17,7 @@ const CONFIG = {
 } as PedidosYaConfig;
 const order = (over: Partial<ShipmentOrderRecord> = {}): ShipmentOrderRecord => ({
   id: ORDER_ID,
+  branchId: 'b-1',
   fulfillmentType: 'DELIVERY',
   deliveryProvider: 'PEDIDOSYA',
   status: 'accepted',

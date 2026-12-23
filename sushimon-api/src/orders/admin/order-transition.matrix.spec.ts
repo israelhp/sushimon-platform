@@ -226,14 +226,13 @@ describe('availableActionsFor (fila 2)', () => {
       expect(asked.filter((p) => p.startsWith('orders.dispatch'))).toEqual([]);
     });
 
-    it('PEDIDOSYA sigue deshabilitada con PROVIDER_BLOCKED_EXTERNAL, tenga o no permiso', () => {
-      for (const canDo of [all, none]) {
-        expect(d(PYA, canDo)).toEqual({
-          action: 'dispatch',
-          enabled: false,
-          disabledReason: 'PROVIDER_BLOCKED_EXTERNAL',
-        });
-      }
+    it('PEDIDOSYA también se despacha (pedir repartidor o motorista propio): sigue a `deliveries.assign`', () => {
+      expect(d(PYA, all)).toEqual({ action: 'dispatch', enabled: true, disabledReason: null });
+      expect(d(PYA, none)).toEqual({
+        action: 'dispatch',
+        enabled: false,
+        disabledReason: 'NO_PERMISSION',
+      });
     });
 
     it('proveedor desconocido (null) => DISPATCH_NOT_AVAILABLE (valor heredado)', () => {

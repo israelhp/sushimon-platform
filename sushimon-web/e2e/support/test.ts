@@ -1,4 +1,4 @@
-import { test as base, expect, type Locator } from '@playwright/test';
+import { test as base, expect, type Locator, type Page } from '@playwright/test';
 import { DEMO_OFFSET_MS } from './demo-clock';
 
 /**
@@ -32,10 +32,10 @@ export const test = base.extend({
   },
 });
 
-/** Confirma el punto de entrega de la hoja «Pedir ahora» con el GPS simulado (no depende del mapa de Google). */
-export async function confirmDeliveryPoint(sheet: Locator): Promise<void> {
-  await sheet.getByRole('button', { name: 'Usar mi ubicación actual' }).click();
-  await sheet.getByRole('button', { name: 'Confirmar ubicación' }).click();
+/** Confirma el punto de entrega del paso «Entrega» con el GPS simulado (no depende del mapa de Google). */
+export async function confirmDeliveryPoint(scope: Locator | Page): Promise<void> {
+  await scope.getByRole('button', { name: 'Usar mi ubicación actual' }).click();
+  await scope.getByRole('button', { name: 'Confirmar ubicación' }).click();
 }
 
 export { expect };

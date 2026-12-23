@@ -142,20 +142,30 @@ export function availableDeliveryActionsFor(
 }
 
 export type OrderEligibilityCode =
-  'ORDER_STATUS_NOT_DISPATCHABLE' | 'ORDER_NOT_DELIVERY' | 'ORDER_PROVIDER_NOT_OWN';
+  | 'ORDER_STATUS_NOT_DISPATCHABLE'
+  | 'ORDER_NOT_DELIVERY'
+  | 'ORDER_PROVIDER_NOT_OWN'
+  | 'OWN_DELIVERY_DISABLED'
+  | 'ORDER_HAS_COURIER_SHIPMENT';
 
 /** Razones por las que un pedido NO admite entrega propia (vacío = elegible). */
 export function orderEligibilityViolations(order: {
   status: string;
   fulfillmentType: string;
   deliveryProvider: string | null;
+  ownEnabled?: boolean;
+  courierActive?: boolean;
 }): OrderEligibilityCode[] {
   const out: OrderEligibilityCode[] = [];
   if (!(DISPATCHABLE_ORDER_STATUSES as readonly string[]).includes(order.status)) {
     out.push('ORDER_STATUS_NOT_DISPATCHABLE');
   }
   if (order.fulfillmentType !== 'DELIVERY') out.push('ORDER_NOT_DELIVERY');
-  else if (order.deliveryProvider !== 'OWN') out.push('ORDER_PROVIDER_NOT_OWN');
+  else if (order.deliveryProvider === 'PEDIDOSYA') {
+    // Como la API: un pedido de PedidosYa pasa a reparto propio solo con el reparto propio habilitado y sin envío vivo.
+    if (order.ownEnabled !== true) out.push('OWN_DELIVERY_DISABLED');
+    if (order.courierActive === true) out.push('ORDER_HAS_COURIER_SHIPMENT');
+  } else if (order.deliveryProvider !== 'OWN') out.push('ORDER_PROVIDER_NOT_OWN');
   return out;
 }
 

@@ -81,6 +81,29 @@ describe('LocationPicker', () => {
     expect(onConfirm).toHaveBeenCalledWith({ latitude: 14.61, longitude: -90.52, source: 'MAP' });
   });
 
+  it('con un motivo de bloqueo (falta la dirección) no deja confirmar aunque ya haya punto, y lo explica', async () => {
+    const onConfirm = vi.fn();
+    const { rerender } = renderWithIntl(
+      <LocationPicker
+        value={null}
+        onConfirm={onConfirm}
+        MapView={StubMap}
+        blockedReason="Escribí la dirección de entrega para confirmar la ubicación."
+      />,
+    );
+    await userEvent.click(screen.getByText('mover-mapa'));
+    const confirm = screen.getByRole('button', { name: 'Confirmar ubicación' });
+    expect(confirm).toBeDisabled();
+    expect(
+      screen.getByText('Escribí la dirección de entrega para confirmar la ubicación.'),
+    ).toBeInTheDocument();
+    await userEvent.click(confirm);
+    expect(onConfirm).not.toHaveBeenCalled();
+    // Con la dirección completa el mismo punto ya se puede confirmar.
+    rerender(<LocationPicker value={null} onConfirm={onConfirm} MapView={StubMap} />);
+    expect(screen.getByRole('button', { name: 'Confirmar ubicación' })).toBeEnabled();
+  });
+
   describe('ubicación automática al abrir', () => {
     it('sin punto previo ubica al cliente solo: origen GPS y el mapa se centra ahí', async () => {
       const gps = stubGeolocation('ok');

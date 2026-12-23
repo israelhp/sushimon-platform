@@ -28,10 +28,23 @@ describe('CartBranchGuard · política de sucursal (#16 #17)', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
+  it('si no se quita nada ni cambia ningún precio, pasa a la otra sucursal sin preguntar', async () => {
+    const view = await renderStore(<CartBranchGuard />, { branchId: 'sucursal-1' });
+    await act(async () => {
+      view.api().cart.add(cartInput('dumplings', 1));
+    });
+    await changeTo(view, 'sucursal-2');
+    await waitFor(() => expect(view.api().cart.branchId).toBe('sucursal-2'));
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(view.api().cart.lines).toHaveLength(1);
+  });
+
   it('muestra el plan por línea y NO cambia ni vacía el carrito hasta confirmar', async () => {
     const view = await setup();
     await changeTo(view, 'sucursal-2');
-    const dialog = await screen.findByRole('alertdialog', { name: 'Cambiaste de sucursal' });
+    const dialog = await screen.findByRole('alertdialog', {
+      name: 'Tu dirección la atiende otra sucursal',
+    });
     // Listo: precio cambiado, agotado en la nueva, producto inexistente.
     expect(await within(dialog).findByText(/El precio cambió: Q82 → Q86/)).toBeInTheDocument();
     expect(within(dialog).getByText(/Se quita: Agotado en esta sucursal/)).toBeInTheDocument();
@@ -49,7 +62,9 @@ describe('CartBranchGuard · política de sucursal (#16 #17)', () => {
     const user = userEvent.setup();
     const view = await setup();
     await changeTo(view, 'sucursal-2');
-    const dialog = await screen.findByRole('alertdialog', { name: 'Cambiaste de sucursal' });
+    const dialog = await screen.findByRole('alertdialog', {
+      name: 'Tu dirección la atiende otra sucursal',
+    });
     await user.click(
       await within(dialog).findByRole('button', { name: 'Conservar las válidas (2)' }),
     );
@@ -66,7 +81,9 @@ describe('CartBranchGuard · política de sucursal (#16 #17)', () => {
     const user = userEvent.setup();
     const view = await setup();
     await changeTo(view, 'sucursal-2');
-    const dialog = await screen.findByRole('alertdialog', { name: 'Cambiaste de sucursal' });
+    const dialog = await screen.findByRole('alertdialog', {
+      name: 'Tu dirección la atiende otra sucursal',
+    });
     await user.click(await within(dialog).findByRole('button', { name: /^Mantener / }));
     await waitFor(() => expect(view.api().mode.mode.branchId).toBe('sucursal-1'));
     expect(view.api().cart.lines).toHaveLength(4);
@@ -77,7 +94,9 @@ describe('CartBranchGuard · política de sucursal (#16 #17)', () => {
     const user = userEvent.setup();
     const view = await setup();
     await changeTo(view, 'sucursal-2');
-    const dialog = await screen.findByRole('alertdialog', { name: 'Cambiaste de sucursal' });
+    const dialog = await screen.findByRole('alertdialog', {
+      name: 'Tu dirección la atiende otra sucursal',
+    });
     await user.click(within(dialog).getByRole('button', { name: /^Vaciar y empezar en / }));
     expect(view.api().cart.lines).toHaveLength(4);
     await user.click(within(dialog).getByRole('button', { name: 'Sí, vaciar y empezar' }));
@@ -100,7 +119,9 @@ describe('CartBranchGuard · política de sucursal (#16 #17)', () => {
     const user = userEvent.setup();
     const view = await setup();
     await changeTo(view, 'sucursal-2');
-    const dialog = await screen.findByRole('alertdialog', { name: 'Cambiaste de sucursal' });
+    const dialog = await screen.findByRole('alertdialog', {
+      name: 'Tu dirección la atiende otra sucursal',
+    });
     await user.click(within(dialog).getByRole('button', { name: /^Vaciar y empezar en / }));
     const keep = within(dialog).getByRole('button', { name: 'Cancelar' });
     expect(keep).toHaveFocus();
@@ -122,12 +143,16 @@ describe('CartBranchGuard · política de sucursal (#16 #17)', () => {
       },
     });
     await changeTo(view, 'sucursal-2');
-    const dialog = await screen.findByRole('alertdialog', { name: 'Cambiaste de sucursal' });
+    const dialog = await screen.findByRole('alertdialog', {
+      name: 'Tu dirección la atiende otra sucursal',
+    });
     expect(within(dialog).getByText(/sucursal anterior ya no está disponible/)).toBeInTheDocument();
     expect(within(dialog).queryByRole('button', { name: /^Mantener / })).not.toBeInTheDocument();
     expect(within(dialog).queryByText(/Tu pedido es de —/)).not.toBeInTheDocument();
     await user.keyboard('{Escape}');
-    expect(screen.getByRole('alertdialog', { name: 'Cambiaste de sucursal' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('alertdialog', { name: 'Tu dirección la atiende otra sucursal' }),
+    ).toBeInTheDocument();
     expect(view.api().cart.lines).toHaveLength(4);
     await user.click(within(dialog).getByRole('button', { name: /^Vaciar y empezar en / }));
     await user.click(within(dialog).getByRole('button', { name: 'Sí, vaciar y empezar' }));

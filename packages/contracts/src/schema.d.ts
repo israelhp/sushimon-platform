@@ -2527,6 +2527,34 @@ export interface paths {
         patch: operations["updateAdminBanner"];
         trace?: never;
     };
+    "/v1/admin/orders/{orderId}/courier-shipment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Último envío de PedidosYa (TEST) del pedido, o null
+         * @description Despacho con PedidosYa (SOLO TEST, ADR-0038). Exige `deliveries.read` en la sucursal del pedido y `aal2`. Pedido inexistente o fuera de alcance => el MISMO 404 `ORDER_NOT_FOUND`.
+         *     Devuelve el envío más reciente (cualquier estado interno) o `shipment: null`. Sin datos del cliente.
+         */
+        get: operations["getAdminOrderCourierShipment"];
+        put?: never;
+        /**
+         * Solicita el repartidor de PedidosYa (TEST) para un pedido a domicilio
+         * @description Despacho con PedidosYa (SOLO TEST, ADR-0038). Exige `deliveries.assign` en la sucursal del pedido y `aal2`. Cotiza y confirma con `isTest: true` la oferta más barata (GTQ o sin moneda informada); NO cambia la
+         *     tarifa que pagó el cliente. A PedidosYa viajan la dirección, las coordenadas y el nombre y teléfono del destinatario (nunca el correo), por autorización del propietario (2026-12-23). Crear un pedido jamás hace esto:
+         *     solo esta acción explícita del personal. El pedido debe ser DELIVERY con proveedor `PEDIDOSYA` en `accepted|preparing|ready`; un envío vivo por pedido (409 `COURIER_SHIPMENT_ALREADY_ACTIVE`).
+         *     Errores propios: 422 `ORDER_STATUS_NOT_DISPATCHABLE`, `ORDER_NOT_ELIGIBLE`, `COURIER_DISABLED_FOR_BRANCH`, `COURIER_NO_OFFER`; 503 `COURIER_NOT_AVAILABLE` (integración apagada: no salió nada a la red); 502 `COURIER_PROVIDER_ERROR`.
+         */
+        post: operations["requestAdminOrderCourier"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/deliveries": {
         parameters: {
             query?: never;
@@ -2550,7 +2578,9 @@ export interface paths {
          * Crea (o reabre) la entrega propia de un pedido elegible
          * @description F28 (spec 029 §7). Exige `deliveries.assign` en la sucursal del pedido y `aal2`; el personal debe poder VER el pedido (`deliveries.read` en esa sucursal; si no => `ORDER_NOT_FOUND`, el mismo 404 que un pedido inexistente).
          *     Crea la entrega en `pending` (sin motorista) para un pedido DELIVERY con proveedor `OWN` en `accepted|preparing|ready`; si no => 422 `DELIVERY_ORDER_NOT_ELIGIBLE` (`violations[].code`: `ORDER_STATUS_NOT_DISPATCHABLE`,
-         *     `ORDER_NOT_DELIVERY`, `ORDER_PROVIDER_NOT_OWN`, que incluye `PEDIDOSYA`: `BLOCKED_EXTERNAL`, F29). IDEMPOTENTE por pedido (`UNIQUE(order_id)`): si ya existe y está abierta => 200 con `transition.replayed=true` y la fila
+         *     `ORDER_NOT_DELIVERY`, `ORDER_PROVIDER_NOT_OWN`, `OWN_DELIVERY_DISABLED`, `ORDER_HAS_COURIER_SHIPMENT`). Un pedido cotizado por PedidosYa (`PEDIDOSYA`) también es elegible si la sucursal tiene el reparto propio
+         *     habilitado (`ownDeliveryZonesEnabled`, apagado por defecto) y no tiene un envío de PedidosYa vivo: al crear la entrega pasa a `OWN` en la misma transacción (migración 0028) y la tarifa que pagó el cliente NO cambia;
+         *     si el reparto propio está apagado => `OWN_DELIVERY_DISABLED`; si ya pidió un repartidor de PedidosYa => `ORDER_HAS_COURIER_SHIPMENT`. IDEMPOTENTE por pedido (`UNIQUE(order_id)`): si ya existe y está abierta => 200 con `transition.replayed=true` y la fila
          *     vigente SIN escribir; si existe `cancelled` => se REABRE a `pending` (201, evento `reopened`). 201 al crear o reabrir. No cambia el pedido. Sin `Idempotency-Key`. `Cache-Control: private, no-store`.
          */
         post: operations["createAdminDelivery"];
@@ -4421,10 +4451,28 @@ export interface components {
          */
         CheckoutLineStatus: "OK" | "PRICE_CHANGED" | "UNAVAILABLE" | "INACTIVE" | "NOT_FOUND";
         /**
+         * @description Punto de entrega SIN departamento, municipio ni zona (ADR-0013, addendum 2026-12-14): dirección exacta + punto confirmado en el mapa
+         *     (dentro de Guatemala, si no => 400 `COORDINATES_INVALID`) + contacto del destinatario. El envío lo COTIZA PedidosYa con estos datos
+         *     (solo TEST, ADR-0038; el precio es de prueba). El contacto solo viaja a PedidosYa para cotizar; no se guarda aparte del pedido.
+         */
+        CheckoutDeliveryPoint: {
+            addressLine: string;
+            referenceNote?: string;
+            latitude: number;
+            longitude: number;
+            /** @enum {string} */
+            locationSource?: "GPS" | "MAP" | "MANUAL";
+            recipientName: string;
+            /** @example +50255551234 */
+            recipientPhone: string;
+        };
+        /**
          * @description Modalidad (ADR-0036): SOLO `DELIVERY` (a domicilio e inmediato). `PICKUP` y la programación se RETIRARON: enviar `PICKUP` => 400 (cambio rompiente aceptado).
-         *     Exactamente UNO de `customerAddressId` (dirección guardada, exige sesión de cliente y propiedad) o `municipalityId` (+ `zone` opcional; invitado o dirección nueva); ninguno o ambos => 400.
+         *     Exactamente UNO de `customerAddressId` (dirección guardada, exige sesión de cliente y propiedad), `municipalityId` (+ `zone` opcional; invitado o dirección nueva)
+         *     o `deliveryPoint` (dirección exacta + punto del mapa, sin municipio ni zona; el envío lo cotiza PedidosYa en TEST); ninguno o más de uno => 400.
          *     En el municipio de la ciudad de Guatemala la zona es obligatoria con formato «Zona N» (decisión C2 de F05); si falta
-         *     => blocker `ADDRESS_INCOMPLETE`. No hay texto libre de dirección: la cotización solo necesita municipio y zona.
+         *     => blocker `ADDRESS_INCOMPLETE`. Con `deliveryPoint` el único proveedor posible es `PEDIDOSYA`: `deliveryProvider: OWN` => 400; si el proveedor no cotiza
+         *     => blocker `DELIVERY_UNVERIFIED` (fallo o integración apagada) o `DELIVERY_UNAVAILABLE` (fuera de su zona). La tarifa al cliente es la cotizada.
          *     `deliveryProvider` es una preferencia explícita (no se sustituye en silencio). Combinaciones incoherentes => 400.
          */
         CheckoutFulfillmentInput: {
@@ -4435,6 +4483,7 @@ export interface components {
             /** Format: uuid */
             municipalityId?: string;
             zone?: string | null;
+            deliveryPoint?: components["schemas"]["CheckoutDeliveryPoint"];
             deliveryProvider?: components["schemas"]["CourierProvider"];
         };
         /** @description Precio unitario de producto (sin descuento) que el cliente VIO para la línea `index` de `cart.lines`. Pista no autoritativa. */
@@ -4623,7 +4672,8 @@ export interface components {
         /**
          * @description Cuerpo de `POST /v1/orders` (≤ 64 KB). `cart`, `fulfillment` y `couponCode` son EXACTAMENTE los de
          *     `CheckoutQuoteRequest` (se recotizan en el servidor). Sin `clientView`, sin importes. ADR-0036: `fulfillment.type` es solo `DELIVERY`
-         *     (enviar `PICKUP` => 400) y no hay programación. `deliveryAddress` es obligatorio si `fulfillment` usa `municipalityId` y prohibido con `customerAddressId`.
+         *     (enviar `PICKUP` => 400) y no hay programación. `deliveryAddress` es obligatorio si `fulfillment` usa `municipalityId` y prohibido con `customerAddressId` o `deliveryPoint`
+         *     (la dirección ya viaja en el punto). Con `deliveryPoint` el pedido se crea con `deliveryProvider = PEDIDOSYA` (TEST).
          */
         OrderCreateRequest: {
             cart: components["schemas"]["CartQuoteInput"];
@@ -5664,8 +5714,8 @@ export interface components {
         };
         /**
          * @description Acciones que el backoffice puede ofrecer sobre un pedido. `accept|reject|start_preparing|mark_ready|complete|cancel` se ejecutan con las operaciones `…AdminOrder` de F22; `dispatch`
-         *     NO es un comando de pedidos: es el ACCESO al despacho en Entregas. F28: en entrega propia (`OWN`) está HABILITADA si el personal tiene `deliveries.assign` en la sucursal del pedido (la web abre Entregas; no cambia el pedido); con `PEDIDOSYA` sigue deshabilitada
-         *     (`PROVIDER_BLOCKED_EXTERNAL`, F29). En F22 nunca estaba habilitada; la web debe seguir tolerando ambos casos.
+         *     NO es un comando de pedidos: es el ACCESO al despacho en Entregas. F28: con `OWN` y con `PEDIDOSYA` está HABILITADA si el personal tiene `deliveries.assign` en la sucursal del pedido (la web abre el despacho: pedir el repartidor de PedidosYa en TEST o, si la sucursal tiene el reparto propio
+         *     habilitado, asignar un motorista propio; no cambia el pedido). `PROVIDER_BLOCKED_EXTERNAL` ya no se emite. En F22 nunca estaba habilitada; la web debe seguir tolerando todos los casos.
          *     Los clientes deben tolerar valores futuros.
          * @enum {string}
          */
@@ -6258,6 +6308,30 @@ export interface components {
             /** @description `true` si la entrega YA estaba en ese estado por este mismo comando: no se escribió nada. */
             replayed: boolean;
             appliedByMe: boolean;
+        };
+        /** @description Envío de PedidosYa de un pedido. SOLO TEST: `isTest` es siempre `true`. Sin datos del cliente. */
+        CourierShipment: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            orderId: string;
+            /**
+             * @description Estado INTERNO (no es un estado del proveedor).
+             * @enum {string}
+             */
+            state: "PENDING" | "ESTIMATED" | "CREATED" | "CANCELLED" | "FAILED";
+            /** @enum {boolean} */
+            isTest: true;
+            referenceId: string;
+            confirmationCode: string | null;
+            /** @description Tal cual lo devuelve el proveedor. */
+            providerStatus: string | null;
+            lastErrorCode: string | null;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        CourierShipmentResult: {
+            shipment: components["schemas"]["CourierShipment"] | null;
         };
         AdminDeliveryCommandResult: {
             delivery: components["schemas"]["AdminDeliverySummary"];
@@ -14473,6 +14547,122 @@ export interface operations {
                 };
             };
             /** @description `BANNERS_BUSY`: la transacción agotó su tiempo; reintentable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    getAdminOrderCourierShipment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Envío o `null` */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CourierShipmentResult"];
+                };
+            };
+            /** @description No es personal activo, falta el permiso o la sesión no es aal2 (`MFA_REQUIRED`) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `ORDER_NOT_FOUND` (inexistente o fuera de alcance) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    requestAdminOrderCourier: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Envío de PedidosYa (TEST) confirmado */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CourierShipmentResult"];
+                };
+            };
+            /** @description No es personal activo, falta el permiso o la sesión no es aal2 (`MFA_REQUIRED`) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `ORDER_NOT_FOUND` (inexistente o fuera de alcance) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `COURIER_SHIPMENT_ALREADY_ACTIVE` o `COURIER_REJECTED` */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `ORDER_STATUS_NOT_DISPATCHABLE`, `ORDER_NOT_ELIGIBLE`, `COURIER_DISABLED_FOR_BRANCH` o `COURIER_NO_OFFER` */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `COURIER_PROVIDER_ERROR` (PedidosYa no respondió correctamente) */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description `COURIER_NOT_AVAILABLE` (integración apagada o sin salida a red) */
             503: {
                 headers: {
                     [name: string]: unknown;

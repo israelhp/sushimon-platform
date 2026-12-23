@@ -80,9 +80,9 @@ test('encargado: despacha con PedidosYa (cotización → confirmar), lo ve en En
   await page.keyboard.press('Escape');
   await expect(drawer).toHaveCount(0);
 
-  // Pedidos: con PedidosYa el despacho sigue deshabilitado (BLOCKED_EXTERNAL); el pedido queda con su logística simulada.
+  // Pedidos: un pedido PedidosYa también se puede despachar (abre la elección); el pedido queda con su logística simulada.
   await page.goto('/backoffice/pedidos');
-  await expect(card(page).getByRole('button', { name: 'Despachar' })).toBeDisabled();
+  await expect(card(page).getByRole('button', { name: 'Despachar' })).toBeEnabled();
 
   // Entregas: aparece con referencia simulada PY-GT-… y estado logístico.
   await nav(page)

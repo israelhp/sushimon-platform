@@ -37,6 +37,9 @@ export function cartV2(branchId: string, lines: SeedLine[], updatedAt = demoNow(
   });
 }
 
+/** Punto de entrega confirmado (obligatorio en «Entrega»). */
+export const DELIVERY_POINT = { latitude: 14.6349, longitude: -90.5069, source: 'GPS' } as const;
+
 /** Modo de pedido guardado (ADR-0036: la tienda es solo a domicilio e inmediata). */
 export const deliveryMode = (branchId: string) =>
   JSON.stringify({
@@ -49,6 +52,7 @@ export const deliveryMode = (branchId: string) =>
       line: '6a avenida 10-50',
       references: '',
     },
+    location: DELIVERY_POINT,
   });
 
 export const DUMPLINGS = { productId: 'dumplings', name: 'Dumplings', unitCents: 5300 } as const;

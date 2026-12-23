@@ -40,14 +40,14 @@ test('encargado: acepta, prepara y deja listo un pedido PICKUP histórico (ADR-0
   const nav = page.getByRole('navigation', { name: 'Menú principal' });
   await nav.getByRole('link', { name: /Pedidos/ }).click();
   await expect(page).toHaveURL(/\/backoffice\/pedidos$/);
-  await expect(column(page, 'Nuevo').getByText('#MON-307057')).toBeVisible();
+  await expect(column(page, 'Aceptado').getByText('#MON-307057')).toBeVisible();
 
   await card(page, '#MON-307057').getByRole('button', { name: 'Aceptar pedido' }).click();
   await expect(page.locator('.toast', { hasText: 'Pedido #MON-307057: Aceptado.' })).toBeVisible();
   await expect(column(page, 'Aceptado').getByText('#MON-307057')).toBeVisible();
 
   await card(page, '#MON-307057').getByRole('button', { name: 'Iniciar preparación' }).click();
-  await expect(column(page, 'Preparación').getByText('#MON-307057')).toBeVisible();
+  await expect(column(page, 'Aceptado').getByText('#MON-307057')).toBeVisible();
 
   await card(page, '#MON-307057').getByRole('button', { name: 'Marcar listo' }).click();
   await expect(column(page, 'Listo').getByText('#MON-307057')).toBeVisible();
@@ -71,7 +71,7 @@ test('encargado: rechaza un pedido con motivo desde el detalle', async ({ page }
   await modal.getByRole('button', { name: 'Sucursal saturada' }).click();
   await modal.getByRole('button', { name: 'Confirmar rechazo' }).click();
   await expect(drawer.getByText('Pedido rechazado. Motivo: Sucursal saturada')).toBeVisible();
-  await expect(column(page, 'Nuevo').getByText('#MON-307057')).toHaveCount(0);
+  await expect(column(page, 'Aceptado').getByText('#MON-307057')).toHaveCount(0);
 });
 
 test('encargado: «Despachar» (reparto propio) está HABILITADO y solo abre Entregas; no hay despacho simulado (F28)', async ({

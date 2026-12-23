@@ -47,13 +47,19 @@ export function moneyToCents(value: string | null | undefined): number | null {
   return m ? Number(m[1]) * 100 + Number(m[2]) : null;
 }
 
-const fulfillmentKey = (f: CheckoutFulfillmentInput): string =>
-  [
+const fulfillmentKey = (f: CheckoutFulfillmentInput): string => {
+  const pt = f.deliveryPoint;
+  return [
     'DELIVERY',
-    f.customerAddressId ? `a:${f.customerAddressId}` : `m:${f.municipalityId ?? ''}`,
-    f.customerAddressId ? '' : `z:${(f.zone ?? '').trim().toLowerCase()}`,
+    pt
+      ? `pt:${pt.latitude.toFixed(5)},${pt.longitude.toFixed(5)},${pt.addressLine.trim().toLowerCase()},${pt.recipientName.trim().toLowerCase()},${pt.recipientPhone.replace(/\D/g, '')}`
+      : f.customerAddressId
+        ? `a:${f.customerAddressId}`
+        : `m:${f.municipalityId ?? ''}`,
+    f.customerAddressId || pt ? '' : `z:${(f.zone ?? '').trim().toLowerCase()}`,
     `p:${f.deliveryProvider ?? ''}`,
   ].join('|');
+};
 
 /**
  * Huella canónica de las entradas: la MISMA entrada produce la MISMA cadena (las líneas ya vienen ordenadas por `toQuoteInput`) y

@@ -1,21 +1,12 @@
 'use client';
 
-import {
-  ArrowRight,
-  ChevronRight,
-  LifeBuoy,
-  PackageSearch,
-  ShoppingBag,
-  Truck,
-} from 'lucide-react';
+import { ArrowRight, LifeBuoy, PackageSearch, ShoppingBag } from 'lucide-react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import type { ReactNode } from 'react';
 import { Moni, type MoniPose } from '@/components/art/Moni';
 import { cn } from '@/lib/cn';
-import { useOrderMode } from '@/features/order-mode/order-mode-context';
 import { STORE_ROUTES } from '@/features/store-shell/nav';
-import { useOrderSheet } from '@/features/store-shell/store-shell-context';
 
 const CARD =
   'relative flex min-h-[100px] min-w-0 flex-col items-start justify-between gap-2 rounded-3xl p-3 text-left shadow-card transition hover:-translate-y-0.5 hover:shadow-lift active:translate-y-0.5 max-[359px]:min-h-[92px] min-[400px]:p-3.5 sm:min-h-[96px] sm:flex-row sm:items-center sm:justify-start sm:gap-4 sm:p-5';
@@ -69,11 +60,9 @@ function CardBody({
   );
 }
 
-/** "¿Tenés hambre?": Pedir ahora, Consultá tu orden y Reclamo (+ el modo de pedido actual si ya se eligió). */
+/** "¿Tenés hambre?": Pedir ahora, Consultá tu orden y Reclamo. */
 export function ActionCards() {
   const t = useTranslations();
-  const orderSheet = useOrderSheet();
-  const { mode, isSet } = useOrderMode();
 
   return (
     <section aria-labelledby="hambre" className="grid grid-cols-2 gap-3 sm:gap-4">
@@ -86,9 +75,8 @@ export function ActionCards() {
         </p>
       </div>
       <div className="col-span-2 grid auto-rows-fr grid-cols-2 gap-3 sm:gap-4">
-        <button
-          type="button"
-          onClick={() => orderSheet.open()}
+        <Link
+          href={STORE_ROUTES.menu}
           className={cn(CARD, 'col-span-2 overflow-hidden bg-primary text-onprimary')}
         >
           <CardBody
@@ -101,7 +89,7 @@ export function ActionCards() {
             sub={t('home.orderNowSub')}
             subClass="text-white dark:text-[rgb(var(--on-band-amber))]"
           />
-        </button>
+        </Link>
         <Link href={STORE_ROUTES.track} className={cn(CARD, OUTLINE, 'overflow-hidden')}>
           <CardBody
             moni="cheeks"
@@ -123,28 +111,6 @@ export function ActionCards() {
           />
         </Link>
       </div>
-      {isSet ? (
-        <Link
-          href={STORE_ROUTES.menu}
-          className="col-span-2 flex items-center gap-3 rounded-2xl border border-line bg-surface px-3.5 py-3 text-fg no-underline shadow-card transition hover:shadow-lift"
-        >
-          <span className="flex h-10 w-10 flex-none items-center justify-center rounded-xl bg-primary-soft text-primary">
-            <Truck className="h-5 w-5" aria-hidden="true" />
-          </span>
-          <span className="min-w-0 flex-1 text-[14px] leading-snug">
-            <span className="block">
-              {t('home.current')} <strong>{t('mode.delivery')}</strong>
-            </span>
-            <span className="block text-[13px] text-muted">
-              {mode.address
-                ? [mode.address.line, mode.address.municipality].filter(Boolean).join(', ')
-                : ''}
-            </span>
-          </span>
-          <ChevronRight className="h-5 w-5 flex-none text-muted" aria-hidden="true" />
-          <span className="sr-only">{t('common.goMenu')}</span>
-        </Link>
-      ) : null}
     </section>
   );
 }

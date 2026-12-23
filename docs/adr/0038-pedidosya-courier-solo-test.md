@@ -36,3 +36,16 @@
   - Cotización TEST (`isTest: true`): `400 TEMPORARILY_CLOSED` («Service will be unavailable within 'delivery time'»): la flota estaba fuera de horario; la solicitud fue aceptada en validación y cobertura. **La moneda de las tarifas (¿GTQ?) sigue sin confirmarse**: reintentar dentro del horario de la flota.
   - **Horario de la flota** (`GET /v3/schedules`): todos los días **06:00–21:00 hora de Guatemala** (UTC 12:00–03:00). Explica el `TEMPORARILY_CLOSED` de la cotización (se intentó pasadas las 21:00).
   - **Zonas de trabajo** (`GET /v3/working-zones`): la cuenta devolvió **0 zonas** aunque la cobertura existe; la pre-validación local con polígonos **no es viable** y la cobertura se consulta con `POST /v3/estimates/coverage`.
+
+## Adenda 2026-12-14 — cotización de envío por punto con el contacto real del destinatario (TEST)
+
+- **Autorización del propietario (2026-12-14):** cotizar el envío de un punto de entrega con `POST /v3/shippings/estimates` (`BODY_FLAG`, `isTest` forzado a `true`) enviando la **dirección exacta, las coordenadas y el nombre y teléfono que ingresó el cliente**, solo en el entorno de desarrollo/TEST. Sustituye, para esta operación, la frase de la adenda anterior «nombre, teléfono y correo del cliente nunca viajan»: el correo sigue sin viajar y el flujo por pedido (`CourierShipmentsService`) mantiene el contacto ficticio.
+- **Alcance:** solo cotizar (no crea ni confirma envíos). Los cuerpos y la respuesta no se registran; el contacto no se guarda aparte del pedido. La tarifa devuelta es de PRUEBA.
+- **Producción:** sigue prohibida sin autorización expresa. Al pasar a producción hay que revisar este uso de datos personales y retirar o ratificar esta adenda.
+- Implementación: `delivery-coverage/pedidosya-point-quote.adapter.ts` (puerto `POINT_SHIPPING_QUOTE_PORT`); se enciende con el mismo interruptor que la cobertura (`PEDIDOSYA_ENABLED` + `PEDIDOSYA_ALLOW_EXTERNAL_REQUESTS`); apagado => `UNKNOWN` sin red.
+
+## Adenda 2026-12-22 — despacho por pedido (TEST) y cambio de proveedor a reparto propio
+
+- Autorización del propietario: «Sí, solo TEST». Al pulsar **Despachar → Solicitar repartidor de PedidosYa**, la API (`POST /v1/admin/orders/{orderId}/courier-shipment`) cotiza y confirma con `isTest: true` enviando nombre, teléfono y dirección reales del cliente (nunca el correo). Crear un pedido NO llama a PedidosYa; solo esta acción explícita del personal con `deliveries.assign`. Sigue prohibido `isTest:false` y producción.
+- Por sucursal, `own_delivery_zones_enabled` (apagado por defecto) habilita «motoristas de Sushimon». Apagado: el despacho solo ofrece PedidosYa. Encendido: el personal elige entre PedidosYa o asignar un motorista propio.
+- Asignar motorista a un pedido nacido en PEDIDOSYA lo pasa a `OWN` (migración `0028_order_provider_switch`, función `app.switch_order_to_own_delivery`, solo accepted/preparing/ready y sin envío vivo). La tarifa cobrada no cambia. El módulo `deliveries` no ejecuta `UPDATE app.orders` (R16): llama a la función. La migración está escrita y **no aplicada** hasta autorización.

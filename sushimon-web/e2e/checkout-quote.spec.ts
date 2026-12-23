@@ -4,7 +4,7 @@ import { DUMPLINGS, cartV2, deliveryMode } from './support/cart';
 
 /**
  * F19 · Cotización de checkout contra el mock RETULADO como simulación (sin red externa): solo a domicilio (ADR-0036), PedidosYa
- * `UNKNOWN`, cupón, carrera al cambiar la zona rápido (la última manda), axe en claro y oscuro. El paso final sigue siendo la
+ * cotizado por punto, cupón, axe en claro y oscuro. El paso final sigue siendo la
  * confirmación simulada. (La paridad contra la API real http se verifica aparte, con la API levantada.)
  *   CI=1 NEXT_PUBLIC_AUTH_SOURCE=mock NEXT_PUBLIC_DATA_SOURCE=mock E2E_PORT=3210 pnpm exec playwright test --project=e2e checkout-quote
  */
@@ -63,28 +63,23 @@ for (const theme of ['light', 'dark'] as const) {
   });
 }
 
-test('entrega propia: tarifa del servidor, PedidosYa «Por verificar» sin tarifa y no seleccionable, total con envío', async ({
+test('punto de entrega: PedidosYa cotiza el envío, es el único proveedor y viene elegido, total con envío', async ({
   page,
 }) => {
   await seed(page);
   await next(page, 'Entrega');
   await next(page, 'Envío');
-  const own = page.getByRole('radio', { name: /Entrega propia/ });
   const py = page.getByRole('radio', { name: /PedidosYa/ });
-  await expect(own).toBeChecked();
+  await expect(py).toBeChecked();
+  await expect(py).toBeEnabled();
+  await expect(py).toHaveAttribute('data-status', 'available');
+  await expect(page.getByRole('radio', { name: /Entrega propia/ })).toHaveCount(0);
   await expect(page.getByTestId('shipping-fee')).toHaveText('Tarifa: Q15.00');
-  await expect(py).toBeDisabled();
-  await expect(py).toHaveAttribute('data-status', 'unknown');
-  await expect(py).toHaveAccessibleName(/Por verificar/);
-  await expect(py).not.toHaveAccessibleName(/Tarifa/);
   const panel = summary(page);
   await expect(panel.getByTestId('summary-fee')).toHaveText('Q15.00');
   await expect(panel.getByTestId('summary-total')).toHaveText('Q121.00');
   await expect(button(page, /Continuar a pago/i)).toBeEnabled();
   expect(await audit(page)).toEqual([]);
-  // PedidosYa no cambia nada al pulsarlo.
-  await py.click({ force: true });
-  await expect(own).toBeChecked();
 });
 
 test('recalcular (volver a la pestaña) no pierde el foco del radio de proveedor ni vacía la UI', async ({
@@ -93,24 +88,25 @@ test('recalcular (volver a la pestaña) no pierde el foco del radio de proveedor
   await seed(page);
   await next(page, 'Entrega');
   await next(page, 'Envío');
-  const own = page.getByRole('radio', { name: /Entrega propia/ });
-  await expect(own).toBeChecked();
-  await own.focus();
+  const py = page.getByRole('radio', { name: /PedidosYa/ });
+  await expect(py).toBeChecked();
+  await py.focus();
   // Volver a la pestaña refresca la cotización en Envío (en Pago/Confirmación no).
   await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
-  await expect(own).toBeFocused();
+  await expect(py).toBeFocused();
   await expect(page.getByTestId('summary-total').filter({ visible: true }).first()).toBeVisible();
   await expect(button(page, /Continuar a pago/i)).toBeEnabled();
-  await expect(own).toBeFocused();
+  await expect(py).toBeFocused();
 });
 
-test('bloqueo (entrega sin cobertura verificable): botón aria-disabled con motivo, el foco va al bloqueo, sin ofrecer recoger y axe', async ({
+test('bloqueo (PedidosYa no puede cotizar la dirección): botón aria-disabled con motivo, el foco va al bloqueo, sin ofrecer recoger y axe', async ({
   page,
 }) => {
   await seed(page);
   await next(page, 'Entrega');
   await page.locator('#paso-actual').getByRole('button', { name: 'Cambiar' }).nth(1).click();
-  await page.getByLabel('Municipio').selectOption({ label: 'Palencia' });
+  // La dirección «sin cotización» simula un fallo del proveedor al cotizar (mock).
+  await page.getByLabel('Dirección exacta').fill('Calle 5 sin cotización');
   await next(page, 'Envío');
   const alert = page
     .getByRole('alert')
@@ -148,22 +144,6 @@ test('cupón: un mensaje genérico si no aplica y el descuento del servidor si a
   const panel = summary(page);
   await expect(panel.getByTestId('summary-discount')).toHaveText('−Q10.60');
   await expect(panel.getByTestId('summary-total')).toHaveText('Q110.40');
-});
-
-test('carrera al cambiar la zona rápido: la última manda (tarifa de la zona final)', async ({
-  page,
-}) => {
-  await seed(page);
-  await next(page, 'Entrega');
-  // La dirección demo está resumida: «Cambiar» (segundo) abre el formulario.
-  await page.locator('#paso-actual').getByRole('button', { name: 'Cambiar' }).nth(1).click();
-  const zone = page.getByLabel('Zona', { exact: true });
-  await zone.selectOption('2'); // Q20
-  await zone.selectOption('19'); // Q30 (la última)
-  await next(page, 'Envío');
-  await expect(page.getByTestId('shipping-fee')).toHaveText('Tarifa: Q30.00');
-  await expect(summary(page).getByTestId('summary-fee')).toHaveText('Q30.00');
-  await expect(summary(page).getByTestId('summary-total')).toHaveText('Q136.00');
 });
 
 test('el paso final sigue SIMULADO: confirma un pedido de demostración sin cobro real', async ({

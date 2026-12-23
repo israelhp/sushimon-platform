@@ -243,6 +243,8 @@ export interface MockStore {
    * (`DraftOrder.delivery`). Opcional: los stores persistidos antes de F28 no lo traen (el handler lo siembra al primer uso).
    */
   adminDeliveries?: AdminDeliveryRecord[];
+  /** Envíos de PedidosYa (TEST) simulados, por pedido (despacho desde el backoffice). */
+  courierShipments?: Record<string, import('@/lib/data-access/models').CourierShipment>;
   accounts: Record<string, CustomerAccount>;
   jobApplications: JobApplication[];
   /** Pedidos que esta sesión puede ver como invitado (creados aquí o consultados con teléfono). */

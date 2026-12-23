@@ -70,11 +70,35 @@ interface ParsedRequest {
     customerAddressId?: string;
     municipalityId?: string;
     zone: string | null;
+    /** Punto de entrega (sin municipio ni zona): el envío lo «cotiza» PedidosYa (simulado). */
+    deliveryPoint?: { latitude: number; longitude: number; addressLine: string };
     deliveryProvider?: 'OWN' | 'PEDIDOSYA';
   };
   couponCode: string;
   clientView: { lines: Map<number, string>; total: string | null };
 }
+
+/** Forma del punto de entrega: dirección ≥ 5, coordenadas en rango y contacto. */
+function pointShapeOk(
+  v: unknown,
+): v is { latitude: number; longitude: number; addressLine: string } {
+  if (!isObj(v)) return false;
+  return (
+    typeof v.addressLine === 'string' &&
+    v.addressLine.trim().length >= 5 &&
+    typeof v.latitude === 'number' &&
+    Math.abs(v.latitude) <= 90 &&
+    typeof v.longitude === 'number' &&
+    Math.abs(v.longitude) <= 180 &&
+    typeof v.recipientName === 'string' &&
+    v.recipientName.trim().length >= 2 &&
+    typeof v.recipientPhone === 'string' &&
+    /^\+?[0-9 ()-]{6,20}$/.test(v.recipientPhone)
+  );
+}
+
+/** Tarifa SIMULADA de PedidosYa por punto (determinista; la real la cotiza el proveedor en TEST). */
+export const MOCK_POINT_FEE_CENTS = 1500;
 
 /** Validación de FORMA (400). Nunca acepta importes: `price|fee|total|discount` son propiedades desconocidas. */
 function parse(req: Req): ParsedRequest {
@@ -120,17 +144,26 @@ function parse(req: Req): ParsedRequest {
   else {
     strictKeys(
       fulfillment,
-      ['type', 'customerAddressId', 'municipalityId', 'zone', 'deliveryProvider'],
+      ['type', 'customerAddressId', 'municipalityId', 'zone', 'deliveryPoint', 'deliveryProvider'],
       'fulfillment.',
       problems,
     );
     if (fulfillment.type === 'DELIVERY') {
       const hasAddress = fulfillment.customerAddressId !== undefined;
       const hasMunicipality = fulfillment.municipalityId !== undefined;
-      if (hasAddress === hasMunicipality) {
-        problems.push('fulfillment: exactamente uno de customerAddressId o municipalityId');
+      const hasPoint = fulfillment.deliveryPoint !== undefined;
+      if ([hasAddress, hasMunicipality, hasPoint].filter(Boolean).length !== 1) {
+        problems.push(
+          'fulfillment: exactamente uno de customerAddressId, municipalityId o deliveryPoint',
+        );
       }
-      if (hasAddress && fulfillment.zone !== undefined) {
+      if (hasPoint && !pointShapeOk(fulfillment.deliveryPoint)) {
+        problems.push('fulfillment.deliveryPoint: dirección, punto y contacto del destinatario');
+      }
+      if (hasPoint && fulfillment.deliveryProvider === 'OWN') {
+        problems.push('fulfillment.deliveryProvider: con deliveryPoint solo PEDIDOSYA');
+      }
+      if (!hasMunicipality && fulfillment.zone !== undefined) {
         problems.push('fulfillment.zone: solo con municipalityId');
       }
       const provider = fulfillment.deliveryProvider;
@@ -150,6 +183,13 @@ function parse(req: Req): ParsedRequest {
         municipalityId:
           typeof fulfillment.municipalityId === 'string' ? fulfillment.municipalityId : undefined,
         zone: typeof zone === 'string' ? zone : null,
+        deliveryPoint: pointShapeOk(fulfillment.deliveryPoint)
+          ? {
+              latitude: fulfillment.deliveryPoint.latitude,
+              longitude: fulfillment.deliveryPoint.longitude,
+              addressLine: fulfillment.deliveryPoint.addressLine,
+            }
+          : undefined,
         deliveryProvider: provider === 'OWN' || provider === 'PEDIDOSYA' ? provider : undefined,
       };
     } else problems.push('fulfillment.type: solo DELIVERY (no hay recogida en sucursal)');
@@ -256,10 +296,51 @@ function savedAddressTarget(req: Req, addressId: string) {
   return { municipalityId: municipality?.id ?? null, zone: coverageZoneOf(stored.zone) };
 }
 
+/**
+ * Entrega por punto: solo PedidosYa, con la tarifa que «cotiza» (simulada, rotulada) el proveedor. Con PedidosYa apagado en la
+ * sucursal no hay cotización (`UNKNOWN`, como la API real con la integración sin configurar): `DELIVERY_UNVERIFIED`.
+ */
+function evaluatePointDelivery(req: Req, parsed: ParsedRequest): DeliveryResult {
+  // Fallo simulado del proveedor (pruebas): una dirección que diga «sin cotización» no se puede cotizar (como un fallo real).
+  const enabled =
+    evaluatePedidosYa(req.store, parsed.branchId).enabled &&
+    !/sin cotizaci[oó]n/i.test(parsed.fulfillment.deliveryPoint?.addressLine ?? '');
+  const option: CheckoutDeliveryOption = {
+    provider: 'PEDIDOSYA',
+    enabled,
+    coverageStatus: enabled ? 'AVAILABLE' : 'UNKNOWN',
+    integrationStatus: 'MOCK',
+    simulated: true,
+    customerFee: enabled ? money(MOCK_POINT_FEE_CENTS) : null,
+    selectable: enabled,
+    ...(enabled ? {} : { unavailableReason: 'PROVIDER_DISABLED' }),
+  };
+  if (!enabled) {
+    return {
+      delivery: { selectedProvider: null, options: [option] },
+      feeCents: null,
+      blockers: [{ code: 'DELIVERY_UNVERIFIED', scope: 'FULFILLMENT' }],
+    };
+  }
+  if (parsed.fulfillment.deliveryProvider === 'OWN') {
+    return {
+      delivery: { selectedProvider: null, options: [option] },
+      feeCents: null,
+      blockers: [{ code: 'DELIVERY_PROVIDER_NOT_SELECTABLE', scope: 'FULFILLMENT' }],
+    };
+  }
+  return {
+    delivery: { selectedProvider: 'PEDIDOSYA', options: [option] },
+    feeCents: MOCK_POINT_FEE_CENTS,
+    blockers: [],
+  };
+}
+
 function evaluateDelivery(req: Req, parsed: ParsedRequest): DeliveryResult {
   const { store } = req;
   const { branchId } = parsed;
   const f = parsed.fulfillment;
+  if (f.deliveryPoint) return evaluatePointDelivery(req, parsed);
   let municipalityId: string | null;
   let zone: string | null;
   if (f.customerAddressId) {

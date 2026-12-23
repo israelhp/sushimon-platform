@@ -10,10 +10,9 @@ import { useCart } from '@/features/cart/cart-context';
 import { useCartView } from '@/features/cart/use-cart-view';
 import { useOrderMode } from '@/features/order-mode/order-mode-context';
 import { useCartDrawer } from '../store-shell-context';
-import { OrderModeButton } from './OrderModeButton';
 
 /**
- * Carrito lateral ("Tu pedido"): modo de entrega, líneas con extras/cantidad/quitar, subtotal ESTIMADO y "Continuar".
+ * Carrito lateral ("Tu pedido"): líneas con extras/cantidad/quitar, subtotal ESTIMADO y "Continuar".
  * Se monta SOLO al abrirlo (carga perezosa) y entonces revalida (precio, disponibilidad y extras de la sucursal del carrito);
  * cerrado no existe ni consulta nada. En escritorio el resumen del menú ya revalidó y comparte la caché.
  * Esc o clic fuera lo cierran; el foco queda atrapado y vuelve al botón que lo abrió.
@@ -41,10 +40,6 @@ export function CartDrawer() {
       }
     >
       <div className="flex min-h-0 flex-1 flex-col">
-        <div className="flex items-center justify-between gap-3 border-b border-dashed border-line bg-surface px-5 py-2.5">
-          <span className="text-[13px] font-bold text-muted">{t('cart.delivery')}</span>
-          <OrderModeButton />
-        </div>
         {branchName ? (
           <BranchNotAcceptingNotice
             name={branchName}

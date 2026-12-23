@@ -5,7 +5,7 @@
 ## Prohibido (el código lo impide antes de llegar a PedidosYa)
 
 - Enviar `isTest: false`, o cualquier valor distinto de `true`. Si el campo falta, el cliente lo fija en `true`.
-- Crear/cancelar envíos, cobros o repartidores reales; usar datos reales de clientes; afectar la operación de una sucursal.
+- Crear/cancelar envíos, cobros o repartidores reales; usar datos reales de clientes; afectar la operación de una sucursal. **Única excepción autorizada (ADR-0038, adenda 2026-12-14):** la cotización por punto (`estimateShipping`, solo TEST) envía la dirección, las coordenadas y el nombre y teléfono del destinatario que ingresó el cliente.
 - Habilitar un modo de producción o un modo MOCK: `PEDIDOSYA_MODE` solo admite `TEST`, `PEDIDOSYA_IS_TEST` solo `true`, `PEDIDOSYA_ALLOW_PRODUCTION` solo `false`. Otro valor => **la API no arranca**.
 - Apuntar a otro host: `PEDIDOSYA_BASE_URL` solo admite `https://courier-api.pedidosya.com` (sin ruta, puerto ni credenciales).
 - Operar sobre ids cuya procedencia TEST no esté verificada.

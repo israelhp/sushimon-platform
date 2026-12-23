@@ -96,7 +96,7 @@ describe('AdminOrdersCommandsService (S)', () => {
     });
     expect(ready.order.availableActions).toEqual([
       { action: 'cancel', enabled: true, disabledReason: null },
-      { action: 'dispatch', enabled: false, disabledReason: 'PROVIDER_BLOCKED_EXTERNAL' },
+      { action: 'dispatch', enabled: true, disabledReason: null },
     ]);
     expect(fulfillment.calls).toHaveLength(0);
     const all: OrderCommand[] = ['accept', 'reject', 'start_preparing', 'mark_ready', 'complete'];

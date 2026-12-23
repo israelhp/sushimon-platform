@@ -1,3 +1,4 @@
+import { UnavailablePointQuoteAdapter } from '../src/delivery-coverage/pedidosya-point-quote.adapter.js';
 import { ConfigService } from '@nestjs/config';
 import { Logger } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
@@ -285,6 +286,7 @@ describe.skipIf(!url || !ready)('Pedidos contra PostgreSQL real (F20)', () => {
       clock,
       new DbGate(4, 16, 5_000, checkoutBusy),
       SECRET,
+      new UnavailablePointQuoteAdapter(),
     );
     const verifier = new QuoteTokenVerifier(SECRET);
     repo = new OrdersRepository(prisma, audit);

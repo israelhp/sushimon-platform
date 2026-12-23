@@ -349,14 +349,17 @@ describe.skipIf(!url || !ready)(
         expect((e as { code?: string }).code).toBe('P2002');
       });
 
-      it('findOrderForShipment entrega dirección y sucursal SIN datos personales del cliente', async () => {
+      it('findOrderForShipment entrega dirección, sucursal y contacto (nombre y teléfono, autorizado en TEST) pero NUNCA el correo', async () => {
         const o = await seedOrder();
         const rec = await repo.findOrderForShipment(o);
         expect(rec?.source.dropOff.municipalityName).toBe('Mixco');
         expect(rec?.source.branch.name).toBe(`Sucursal ${run}`);
         expect(
           JSON.stringify(rec, (_k, v: unknown) => (typeof v === 'bigint' ? v.toString() : v)),
-        ).not.toMatch(/CLIENTE-SECRETO|pii@example|\+5025\d+/);
+        ).not.toMatch(/pii@example/);
+        // El contacto real del destinatario viaja a PedidosYa solo en TEST (ADR-0038, adenda 2026-12-22).
+        expect(rec?.source.dropOff.contact?.name).toMatch(/CLIENTE-SECRETO/);
+        expect(rec?.source.dropOff.contact?.phone).toMatch(/\+5025\d+/);
         expect(await repo.findOrderForShipment(randomUUID())).toBeNull();
       });
 

@@ -3,7 +3,7 @@
 import dynamic from 'next/dynamic';
 import { useLocale, useTranslations } from 'next-intl';
 import { LocateFixed } from 'lucide-react';
-import { useCallback, useEffect, useEffectEvent, useState, type ComponentType } from 'react';
+import { useCallback, useEffect, useEffectEvent, useId, useState, type ComponentType } from 'react';
 import { cn } from '@/lib/cn';
 import { DEFAULT_CENTER, type LatLng, type LocationValue } from './geo';
 import { getMapsConfig } from './maps-config';
@@ -39,6 +39,8 @@ export interface LocationPickerProps {
   value: LocationValue | null;
   onConfirm: (value: LocationValue) => void;
   onCancel?: () => void;
+  /** Motivo por el que aún no se puede confirmar (p. ej. falta la dirección): deshabilita el botón y se muestra. */
+  blockedReason?: string;
   /** Proveedor de mapas. Por defecto Google Maps; otro proveedor (o un doble de pruebas) solo implementa `MapViewProps`. */
   MapView?: ComponentType<MapViewProps>;
 }
@@ -55,10 +57,12 @@ export function LocationPicker({
   value,
   onConfirm,
   onCancel,
+  blockedReason,
   MapView = GoogleMapView,
 }: LocationPickerProps) {
   const t = useTranslations('locationPicker');
   const locale = useLocale();
+  const blockedId = useId();
   const config = getMapsConfig();
   const gps = useGeolocation();
 
@@ -134,6 +138,9 @@ export function LocationPicker({
   const gpsKey =
     gps.status in GPS_MESSAGE ? GPS_MESSAGE[gps.status as keyof typeof GPS_MESSAGE] : null;
   const showMap = mapState === 'loading' || mapState === 'ready';
+  // Solo es «confirmada» cuando el punto elegido es el que ya se confirmó; moverlo exige confirmar de nuevo.
+  const isConfirmed =
+    !!draft && !!value && draft.latitude === value.latitude && draft.longitude === value.longitude;
 
   return (
     <div className="flex flex-col gap-3 rounded-2xl border border-line bg-surface p-3.5">
@@ -204,7 +211,7 @@ export function LocationPicker({
       <p className="m-0 text-[13px] font-bold" role="status" aria-live="polite">
         {draft ? (
           <>
-            {t('field.confirmed')}{' '}
+            {t(isConfirmed ? 'field.confirmed' : 'field.pending')}{' '}
             <span className="ml-1 rounded-full bg-subtle px-2 py-0.5 text-[12px] font-extrabold">
               {t(`source.${draft.source}`)}
             </span>
@@ -214,11 +221,18 @@ export function LocationPicker({
         )}
       </p>
 
+      {blockedReason ? (
+        <p id={blockedId} className="m-0 text-[13px] text-muted">
+          {blockedReason}
+        </p>
+      ) : null}
+
       <div className={cn('flex flex-wrap gap-2')}>
         <button
           type="button"
           className="btn btn-primary !min-h-[42px] !px-5 text-sm"
-          disabled={!draft}
+          disabled={!draft || !!blockedReason}
+          aria-describedby={blockedReason ? blockedId : undefined}
           onClick={() => draft && onConfirm(draft)}
         >
           {t('confirm')}

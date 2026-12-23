@@ -291,6 +291,9 @@ export const queryKeys = {
         ['backoffice', 'adminDeliveries', staffKey ?? 'anon', 'list', filters] as const,
       detail: (staffKey: string | null, id: string) =>
         ['backoffice', 'adminDeliveries', staffKey ?? 'anon', 'detail', id] as const,
+      /** Último envío de PedidosYa (TEST) de un pedido (cuelga de `all`). */
+      courierShipment: (staffKey: string | null, orderId: string) =>
+        ['backoffice', 'adminDeliveries', staffKey ?? 'anon', 'courier-shipment', orderId] as const,
       /** Motoristas ELEGIBLES de una sucursal para el selector de asignación (cuelga de `all`). */
       eligibleRiders: (staffKey: string | null, branchId: string) =>
         ['backoffice', 'adminDeliveries', staffKey ?? 'anon', 'eligible-riders', branchId] as const,

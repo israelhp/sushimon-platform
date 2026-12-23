@@ -7,16 +7,16 @@ import { SimulationBadge } from '@/components/ui/SimulationBadge';
 import { BranchHoursDisclosure } from '@/features/branch-schedule/components/BranchHoursPanel';
 import { formatAddress, type CheckoutStep } from '../checkout-model';
 import { useCheckoutDraft } from '../checkout-context';
-import { useOrderMode } from '@/features/order-mode/order-mode-context';
 import type { CheckoutData } from '../use-checkout-data';
 import { CouponField } from './CouponField';
 import { DeliveryOptions } from './DeliveryOptions';
-import { ChoiceCard, useCheckoutSteps } from './parts';
+import { useCheckoutSteps } from './parts';
 
 /**
- * Paso 3 · Envío. La sucursal es la DEL CARRITO (F18, una sola): cambiarla pasa por el flujo de cambio de sucursal del carrito
- * (nada se reasigna ni se vacía en silencio). Solo a domicilio (ADR-0036): destino y tipo de entrega con la tarifa AL CLIENTE
- * que devuelve la cotización del servidor (cada proveedor se evalúa por separado; PedidosYa nunca es seleccionable). Los bloqueos y avisos de la cotización se muestran arriba (`QuoteAlerts`).
+ * Paso 3 · Envío. La sucursal NO se elige: la asigna la cobertura del punto confirmado en «Entrega» (la más cercana que cubre,
+ * decidido por el servidor) y aquí solo se informa. Destino y tipo de entrega con la tarifa AL CLIENTE que devuelve la
+ * cotización del servidor (cada proveedor se evalúa por separado; PedidosYa nunca es seleccionable). Los bloqueos y avisos de
+ * la cotización se muestran arriba (`QuoteAlerts`).
  */
 export function ShippingStep({
   data,
@@ -31,55 +31,7 @@ export function ShippingStep({
   const t = useTranslations();
   const steps = useCheckoutSteps();
   const { draft } = useCheckoutDraft();
-  const { update } = useOrderMode();
-  const { branches } = data;
   const zoneWord = t('checkoutFlow.zoneInline');
-
-  const pickBranch = (branchId: string) => {
-    // El modo de pedido manda: si difiere de la sucursal del carrito, `CartBranchGuard` abre el plan de cambio (F18).
-    update({ branchId });
-  };
-
-  const branchList = (name: string, sub?: string) => {
-    // El radio sigue en la sucursal DEL CARRITO hasta que el cliente confirma el cambio en el flujo de F18 (`CartBranchGuard`).
-    const currentId = data.branchId;
-    return (
-      <fieldset id="checkout-branch-list" tabIndex={-1} className="outline-none">
-        <legend className="lbl flex flex-wrap items-center gap-2">
-          {name}{' '}
-          {data.isSimulation ? (
-            <SimulationBadge kind="demo">{t('delivery.branchDemo')}</SimulationBadge>
-          ) : null}
-        </legend>
-        {sub ? <p className="m-0 mb-2.5 text-[13px] text-muted">{sub}</p> : null}
-        <div className="flex flex-col gap-2.5" role="radiogroup" aria-label={name}>
-          {branches.map((b) => (
-            <ChoiceCard
-              key={b.id}
-              on={currentId === b.id}
-              onClick={() => pickBranch(b.id)}
-              icon={<Store className="h-5 w-5" aria-hidden="true" />}
-              title={b.name}
-              sub={b.address}
-              badge={
-                data.availability[b.id]?.isAcceptingOrders === false ? (
-                  <span className="rounded-full bg-subtle px-2 py-0.5 text-[12px] font-extrabold text-fg">
-                    {t('mode.closedBadge')}
-                  </span>
-                ) : undefined
-              }
-            />
-          ))}
-        </div>
-        {currentId ? (
-          <BranchHoursDisclosure
-            branchId={currentId}
-            name={branches.find((b) => b.id === currentId)?.name ?? ''}
-          />
-        ) : null}
-      </fieldset>
-    );
-  };
 
   // Con una respuesta previa de la misma sesión las opciones siguen montadas (atenuadas); sin ella, un indicador de carga.
   const calculating =
@@ -105,7 +57,26 @@ export function ShippingStep({
         </button>
       </div>
 
-      {branchList(t('delivery.branchOrigin'), t('checkout.quote.branchOrigin'))}
+      {data.branch ? (
+        <div className="rounded-2xl border border-line bg-surface p-4 shadow-card">
+          <div className="flex items-start gap-3">
+            <span className="flex h-10 w-10 flex-none items-center justify-center rounded-xl bg-subtle text-secondary">
+              <Store className="h-5 w-5" aria-hidden="true" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="m-0 flex flex-wrap items-center gap-2 text-[12px] font-bold uppercase tracking-wide text-muted">
+                {t('delivery.branchOrigin')}
+                {data.isSimulation ? (
+                  <SimulationBadge kind="demo">{t('delivery.branchDemo')}</SimulationBadge>
+                ) : null}
+              </p>
+              <p className="m-0 font-bold leading-snug">{data.branch.name}</p>
+              <p className="m-0 text-[13px] text-muted">{t('checkout.quote.branchOrigin')}</p>
+            </div>
+          </div>
+          <BranchHoursDisclosure branchId={data.branch.id} name={data.branch.name} />
+        </div>
+      ) : null}
 
       <div className="flex flex-col gap-3">
         {calculating ? (

@@ -3,7 +3,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { CheckoutFulfillmentInput, PublicBranch, StoreConfig } from '@/lib/data-access/models';
 import { useDataClient } from '@/lib/data-access/provider';
-import { useDebouncedValue } from '@/hooks/use-debounced-value';
 import {
   buildClientView,
   moneyToCents,
@@ -11,7 +10,6 @@ import {
   type CourierProvider,
   type QuoteInputs,
 } from '@/lib/checkout-quote';
-import { coverageZoneOf } from '@/lib/delivery-zone';
 import { useAddresses, useMe } from '@/features/account/hooks';
 import { useCustomerScope } from '@/features/session/customer-scope';
 import { useDemoSession } from '@/features/session/demo-session';
@@ -19,14 +17,14 @@ import { defaultAddressIdOf } from '@/features/account/address-format';
 import { isBlockingStatus, toQuoteInput, type CartState } from '@/lib/cart-rules';
 import { useCart } from '@/features/cart/cart-context';
 import { useCartView } from '@/features/cart/use-cart-view';
-import { checkZone, requiresZone } from '@/features/order-mode/draft';
 import { useOrderMode } from '@/features/order-mode/order-mode-context';
 import { useBranchesAvailability } from '@/features/branch-schedule/hooks';
-import { useLocationOptions } from '@/features/delivery-coverage/hooks';
+import { usePointCoverage } from '@/features/location/use-point-coverage';
 import { usePublicBranches } from '@/features/branches/hooks';
 import { useStoreConfig } from '@/features/store/hooks';
 import {
   hasAnyError,
+  MIN_ADDRESS_LINE,
   validateAddress,
   validateContact,
   type AddressErrors,
@@ -36,10 +34,8 @@ import {
 import { useCheckoutDraft } from './checkout-context';
 import { useCheckoutQuote } from './use-checkout-quote';
 
-/** Pausa de escritura del cupón y de la zona escrita (los selects y las cantidades NO usan debounce). */
+/** Pausa de escritura de la cotización (se conserva por compatibilidad de pruebas; la dirección ya no se cotiza por pulsación). */
 export const QUOTE_DEBOUNCE_MS = 400;
-
-const NO_ZONES: number[] = [];
 
 /**
  * Datos derivados del checkout (carrito + catálogo + modo de pedido + borrador + cotización).
@@ -73,11 +69,9 @@ export function useCheckoutData() {
   const availability = useBranchesAvailability(activeBranches.map((b) => b.id));
 
   // ── Dirección ───────────────────────────────────────────────────────────────────────────
-  const nonexistentZones = config?.nonexistentZones ?? NO_ZONES;
-  const needsZone = requiresZone(draft.address.department, draft.address.municipality);
   const contactErrors: ContactErrors = validateContact(draft.contact);
-  // ADR-0036: todo pedido es a domicilio e inmediato, así que la dirección siempre se valida.
-  const addressErrors: AddressErrors = validateAddress(draft.address, nonexistentZones);
+  // ADR-0036: todo pedido es a domicilio e inmediato, así que la dirección siempre se valida (solo la dirección exacta).
+  const addressErrors: AddressErrors = validateAddress(draft.address);
 
   // ── Sucursal ────────────────────────────────────────────────────────────────────────────
   // F19 (ADR-0025 D10): la cotización usa SIEMPRE la sucursal del carrito (F18: una sola). Ya no se reasigna por cobertura: si la
@@ -90,6 +84,18 @@ export function useCheckoutData() {
   const allClosed =
     activeBranches.length > 0 &&
     activeBranches.every((b) => availability.byId[b.id]?.isAcceptingOrders === false);
+  // Con todas cerradas, la apertura más próxima la dice el servidor (`nextOpensAt`); aquí no se calcula ningún horario.
+  const nextOpening = allClosed
+    ? (activeBranches
+        .flatMap((b) => {
+          const a = availability.byId[b.id];
+          return a?.nextOpensAt ? [{ at: a.nextOpensAt, serverTime: a.serverTime }] : [];
+        })
+        .sort((x, y) => Date.parse(x.at) - Date.parse(y.at))[0] ?? null)
+    : null;
+
+  // Cobertura del punto confirmado en «Entrega»: es obligatoria para avanzar y de ella sale la sucursal.
+  const coverage = usePointCoverage(draft.location);
 
   // ── Productos ───────────────────────────────────────────────────────────────────────────
   // F18: las líneas, su revalidación y el subtotal ESTIMADO salen de la MISMA fuente que el cajón (`useCartView`, sucursal del
@@ -120,17 +126,7 @@ export function useCheckoutData() {
     setCouponNotice(null);
   };
   const [provider, setProvider] = useState<CourierProvider | null>(null);
-  const typedZone = needsZone ? draft.address.zone : '';
-  const debouncedZone = useDebouncedValue(typedZone, QUOTE_DEBOUNCE_MS);
-  // Lo escrito aún no se aplicó a la cotización: «Continuar» espera (no se cotiza por pulsación).
-  const settling = typedZone !== debouncedZone;
-  const locations = useLocationOptions(draft.address.department, true);
-  const municipality =
-    locations.municipalities.find((m) => m.name === draft.address.municipality) ?? null;
-  const savedAddress =
-    signedIn && draft.addressId !== 'other'
-      ? (addressesQuery.data ?? []).find((a) => a.id === draft.addressId)
-      : undefined;
+  const settling = false;
 
   const quoteCart = useMemo(() => {
     const state: CartState = {
@@ -142,19 +138,35 @@ export function useCheckoutData() {
     return toQuoteInput(state, { expectedBranchId: mode.branchId ?? cart.branchId });
   }, [cart.branchId, cart.lines, mode.branchId]);
 
+  // Entrega por punto (ADR-0013, addendum 2026-12-14): dirección exacta + punto confirmado + contacto del destinatario. El envío
+  // lo cotiza PedidosYa (TEST) en el servidor; sin punto, dirección o contacto válidos todavía no hay con qué cotizar.
+  const contactOk = !hasAnyError(contactErrors);
   const fulfillment = useMemo<CheckoutFulfillmentInput | null>(() => {
-    const preference = provider ? { deliveryProvider: provider } : {};
-    if (savedAddress) {
-      return { type: 'DELIVERY', customerAddressId: savedAddress.id, ...preference };
-    }
-    if (!municipality) return null;
-    // Zona incompleta o inválida => sin zona: el servidor responde `ADDRESS_INCOMPLETE` (no se inventa una).
-    const zone =
-      needsZone && checkZone(debouncedZone, nonexistentZones) === 'ok'
-        ? coverageZoneOf(debouncedZone)
-        : null;
-    return { type: 'DELIVERY', municipalityId: municipality.id, zone, ...preference };
-  }, [provider, savedAddress, municipality, needsZone, debouncedZone, nonexistentZones]);
+    const line = draft.address.line.trim();
+    if (!draft.location || line.length < MIN_ADDRESS_LINE || !contactOk) return null;
+    const references = draft.address.references.trim();
+    return {
+      type: 'DELIVERY',
+      deliveryPoint: {
+        addressLine: line.slice(0, 200),
+        ...(references ? { referenceNote: references.slice(0, 200) } : {}),
+        latitude: draft.location.latitude,
+        longitude: draft.location.longitude,
+        locationSource: draft.location.source,
+        recipientName: draft.contact.name.trim().slice(0, 70),
+        recipientPhone: draft.contact.phone.trim(),
+      },
+      ...(provider ? { deliveryProvider: provider } : {}),
+    };
+  }, [
+    draft.address.line,
+    draft.address.references,
+    draft.location,
+    draft.contact.name,
+    draft.contact.phone,
+    contactOk,
+    provider,
+  ]);
 
   const quoteInputs = useMemo<QuoteInputs | null>(() => {
     if (!quoteCart || !fulfillment || view.status !== 'ready') return null;
@@ -205,7 +217,13 @@ export function useCheckoutData() {
       case 1:
         return view.canContinue;
       case 2:
-        return !hasAnyError(contactErrors) && !hasAnyError(addressErrors);
+        return (
+          !hasAnyError(contactErrors) &&
+          !hasAnyError(addressErrors) &&
+          coverage.data?.status === 'COVERED' &&
+          // El pedido tiene que ser de la sucursal que cubre la dirección.
+          coverage.data.branch?.id === cart.branchId
+        );
       // F19: desde «Envío» solo se avanza con una cotización VIGENTE, de las entradas ACTUALES y con `canProceed`.
       case 3:
       case 4:
@@ -225,6 +243,8 @@ export function useCheckoutData() {
     availability: availability.byId,
     closedNow,
     allClosed,
+    nextOpening,
+    coverage,
     rows,
     unavailable,
     /** Subtotal ESTIMADO local (F18): solo se muestra mientras llega la cotización, rotulado «estimado». */
@@ -268,7 +288,6 @@ export function useCheckoutData() {
     isSimulation: client.kind === 'mock',
     contactErrors,
     addressErrors,
-    needsZone,
     addresses,
     me: meQuery.data ?? null,
     /** `ready` = hay cliente identificado; `scope` aísla lo que se guarde por cuenta. */

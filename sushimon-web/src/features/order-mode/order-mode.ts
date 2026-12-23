@@ -36,6 +36,10 @@ export function parseOrderMode(raw: string | null): OrderMode {
   try {
     const v: unknown = JSON.parse(raw);
     // Un modo guardado `pickup` (o cualquier otro valor) ya no existe: se descarta.
+    // Sin dirección todavía se conserva solo la sucursal de trabajo (automática): evita pedir el catálogo dos veces al recargar.
+    if (isObject(v) && v.type === null && typeof v.branchId === 'string') {
+      return { ...DEFAULT_ORDER_MODE, branchId: v.branchId };
+    }
     if (!isObject(v) || v.type !== 'delivery') return DEFAULT_ORDER_MODE;
     const a = isObject(v.address) ? v.address : null;
     const address: OrderAddress | null =

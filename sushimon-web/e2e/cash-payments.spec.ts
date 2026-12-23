@@ -110,7 +110,7 @@ test('registrar cobro: efectivo con cambio, éxito solo tras la respuesta, solo 
   await page.keyboard.press('Escape');
   await expect(drawer).toBeHidden();
   await expect(
-    page.getByRole('region', { name: 'Nuevo', exact: true }).getByText('#MON-307057'),
+    page.getByRole('region', { name: 'Aceptado', exact: true }).getByText('#MON-307057'),
   ).toBeVisible();
   await expect(
     page.locator('.kcard', { hasText: '#MON-307057' }).getByText('Pagado', { exact: true }),
@@ -201,7 +201,7 @@ for (const theme of ['light', 'dark'] as const) {
   });
 }
 
-test('punta a punta: pedido en efectivo → recibo PENDIENTE → cobro en el backoffice → recibo y seguimiento PAGADOS (sin empleado)', async ({
+test('punta a punta: pedido en efectivo → recibo PENDIENTE → el pedido por punto es de PedidosYa y el backoffice NO lo cobra (cobro pendiente de integración)', async ({
   page,
 }) => {
   // 1) El cliente pide en efectivo (solo método) y ve el pago pendiente.
@@ -228,34 +228,17 @@ test('punta a punta: pedido en efectivo → recibo PENDIENTE → cobro en el bac
   await expect(page).toHaveURL(/\/backoffice\/(panel|pedidos)$/);
   await page.goto('/backoffice/pedidos');
   const { panel } = await openOrder(page, number);
-  await panel.getByRole('button', { name: 'Registrar pago en efectivo' }).click();
-  const modal = page.getByRole('dialog', { name: 'Registrar pago en efectivo' });
-  const due = (await modal.getByTestId('cash-due').textContent())!;
-  expect(due).toMatch(/^Q\d+\.\d{2}$/);
-  await modal.getByLabel('Efectivo recibido').fill('500');
-  await modal.getByLabel('Confirmo que recibí físicamente el dinero').check();
-  await modal.getByRole('button', { name: 'Registrar pago' }).click();
-  await expect(modal).toBeHidden();
-  await expect(panel.getByText('Pagado', { exact: true }).first()).toBeVisible();
-  await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
-
-  // 3) El cliente ve el pago REAL en el recibo (con importes) y en el seguimiento (sin importes), sin identidad del empleado.
-  await page.goto(`/pedidos/${id}/recibo`);
-  await expect(page.getByTestId('receipt-payment')).toContainText('Pago en efectivo: Pagado', {
-    timeout: 60_000,
-  });
-  const rows = page.getByTestId('payment-receipt');
-  await expect(rows).toContainText('Importe pagado');
-  await expect(rows).toContainText('Q500.00');
-  await expect(rows).toContainText('Cambio');
-  await expect(page.getByTestId('receipt')).not.toContainText(/Ana Luc|empleado|recibido por/i);
+  // Con un punto de entrega el envío es de PedidosYa: el cobro en efectivo desde el backoffice está bloqueado (F24, API real igual).
+  await expect(panel.getByRole('button', { name: 'Registrar pago en efectivo' })).toHaveCount(0);
+  await expect(
+    panel.getByText('Pedido de PedidosYa: el cobro del proveedor está pendiente de integración.'),
+  ).toBeVisible();
   await page.goto(`/pedidos/${id}/seguimiento`);
-  await expect(page.getByTestId('payment-status')).toHaveAttribute('data-payment-status', 'PAID', {
-    timeout: 60_000,
-  });
-  await expect(page.getByTestId('payment-receipt')).toHaveCount(0);
-  // El estado operativo sigue «recibido»: pagar no acepta ni entrega.
-  await expect(page.getByTestId('status-label')).toHaveText('Pedido recibido');
+  await expect(page.getByTestId('payment-status')).toHaveAttribute(
+    'data-payment-status',
+    'PENDING',
+    { timeout: 60_000 },
+  );
 });
 
 test('en inglés: el paso Pago dice «Cash» con la instrucción de entrega', async ({ page }) => {

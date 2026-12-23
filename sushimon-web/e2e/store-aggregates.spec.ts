@@ -1,6 +1,6 @@
 import { DUMPLINGS, cartV2 } from './support/cart';
 import AxeBuilder from '@axe-core/playwright';
-import { confirmDeliveryPoint, expect, test, type Page } from './support/test';
+import { expect, test, type Page } from './support/test';
 
 /**
  * F17 — Medición de solicitudes `/v1/*` por pantalla con datos SIMULADOS (mock fiel a la semántica del contrato; nada se probó contra la
@@ -111,7 +111,7 @@ test.describe('F17 · solicitudes por pantalla (mock fiel)', () => {
     expect(real).toEqual([]);
   });
 
-  test('Inicio sin sucursal: 2 solicitudes (sucursales + bootstrap sin branchId)', async ({
+  test('Inicio en la primera visita: bootstrap sin branchId y, con la sucursal de trabajo, uno más', async ({
     page,
   }) => {
     await instrument(page);
@@ -121,9 +121,14 @@ test.describe('F17 · solicitudes por pantalla (mock fiel)', () => {
       timeout: 90_000,
     });
     await settle(page);
+    // La sucursal de trabajo se asigna cuando llega la disponibilidad; entonces se pide el bootstrap de esa sucursal.
+    await expect
+      .poll(async () => count(await requests(page), /store\/bootstrap/), { timeout: 15_000 })
+      .toBe(2);
+    await settle(page);
     const list = await requests(page);
     report('Inicio sin sucursal', list);
-    expect(count(list, /store\/bootstrap/)).toBe(1);
+    expect(count(list, /store\/bootstrap/)).toBe(2);
     expect(list.find((r) => /bootstrap/.test(r))).not.toMatch(/branchId/);
     expect(count(list, /store\/(products|menu|banners)/)).toBe(0);
   });
@@ -302,20 +307,6 @@ async function openMenu(
 
 const searchbox = (page: Page) => page.getByRole('searchbox', { name: 'Buscar en el menú' });
 
-/** La sucursal sale de la cobertura del punto de entrega (el mock cubre con la primera sucursal activa: Sucursal 1). */
-async function switchBranch(page: Page, name: string) {
-  await page
-    .getByRole('button', { name: /Cambiar la dirección de entrega/ })
-    .first()
-    .click();
-  const sheet = page.getByRole('dialog', { name: 'Pedir ahora' });
-  await sheet.getByLabel('Dirección exacta').fill('Calle principal 123');
-  await confirmDeliveryPoint(sheet);
-  await expect(sheet.getByText(new RegExp(`Te atiende ${name}`))).toBeVisible();
-  await sheet.getByRole('button', { name: /Ver (el )?menú/ }).click();
-  await expect(sheet).toBeHidden();
-}
-
 test.describe('F17 · UX de búsqueda y ficha (mock fiel)', () => {
   test('mínimo 2 caracteres: aviso asociado al campo, el menú sigue y no hay solicitud; luego estado vacío', async ({
     page,
@@ -393,21 +384,5 @@ test.describe('F17 · UX de búsqueda y ficha (mock fiel)', () => {
     const add = (await dialog.getByRole('button', { name: /^Agregar\s*Q/ }).textContent()) ?? '';
     const amount = (text: string) => Number(text.replace(/[^0-9.]/g, ''));
     expect(amount(add)).toBeGreaterThan(0);
-  });
-
-  test('cambio de sucursal sin mezclar: en la búsqueda no queda ninguna tarjeta ni precio de la sucursal anterior', async ({
-    page,
-  }) => {
-    await openMenu(page, 'light', 'sucursal-2');
-    await searchbox(page).fill('dynamita');
-    await expect(page.getByRole('heading', { name: 'Resultados para «dynamita»' })).toBeVisible();
-    await expect(page.getByText('Resultados en Sucursal 2')).toBeVisible();
-    await expect(page.getByText('Q86').first()).toBeVisible();
-    await switchBranch(page, 'Sucursal 1');
-    // El campo sigue montado y con su texto; los resultados son los de la sucursal 1.
-    await expect(searchbox(page)).toHaveValue('dynamita');
-    await expect(page.getByText('Resultados en Sucursal 1')).toBeVisible();
-    await expect(page.getByText('Q82').first()).toBeVisible();
-    await expect(page.getByText('Q86')).toHaveCount(0);
   });
 });

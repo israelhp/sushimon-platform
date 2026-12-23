@@ -8,9 +8,7 @@ import { OrderCard } from './OrderCard';
 
 /** Punto de color de cada columna del tablero (ST_DOT del prototipo). */
 const GROUP_DOT: Record<BoardGroupKey, string> = {
-  nuevo: 'k-coral',
   aceptado: 'k-neutral',
-  preparacion: 'k-amber',
   listo: 'k-violet',
   en_camino: 'k-blue',
   finalizados: 'k-green',
@@ -39,13 +37,13 @@ export function KanbanBoard({
           return (
             <section
               key={group.key}
-              className={cn('kcol', group.key === 'nuevo' && group.count > 0 && 'hot')}
+              className={cn('kcol', group.key === 'aceptado' && feed.freshCount > 0 && 'hot')}
               aria-label={t(`board.groups.${group.key}`)}
             >
               <div className="kcol-h">
                 <span className={cn('kdot', GROUP_DOT[group.key])} aria-hidden="true" />
                 <span className="kcol-t">{t(`board.groups.${group.key}`)}</span>
-                {group.key === 'nuevo' && feed.freshCount > 0 ? (
+                {group.key === 'aceptado' && feed.freshCount > 0 ? (
                   <span className="count-chip fresh-chip">
                     {t('board.freshCount', { count: feed.freshCount })}
                   </span>
@@ -59,7 +57,9 @@ export function KanbanBoard({
                   order={order}
                   serverNow={feed.serverNow}
                   fresh={feed.fresh.has(order.id)}
-                  oldest={order.id === oldestPendingId && group.key === 'nuevo' && group.count > 1}
+                  oldest={
+                    order.id === oldestPendingId && group.key === 'aceptado' && group.count > 1
+                  }
                 />
               ))}
               {group.count === 0 ? (

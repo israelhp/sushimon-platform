@@ -206,10 +206,11 @@ function actionsExisting(status: string, fulfillmentType: string): AdminOrderAct
 
 /**
  * Lista de acciones para ESTE personal y ESTE pedido. `canDo(permiso)` debe resolver el permiso EN LA SUCURSAL DEL PEDIDO.
- * `dispatch` es INFORMATIVA (no es un comando de pedidos: la web abre Entregas para crear y asignar); desde F28 (spec 029 §11
- * F22-5b) está HABILITADA para `OWN` si el personal tiene `deliveries.assign` en la sucursal del pedido (solo en `ready`, donde
- * existe), `NO_PERMISSION` sin él, y sigue deshabilitada con `PROVIDER_BLOCKED_EXTERNAL` para `PEDIDOSYA`. `DISPATCH_NOT_AVAILABLE`
- * queda en el enum (valor heredado) y solo se emite para un proveedor desconocido.
+ * `dispatch` es INFORMATIVA (no es un comando de pedidos: la web abre el despacho). Está HABILITADA para `OWN` y para `PEDIDOSYA`
+ * si el personal tiene `deliveries.assign` en la sucursal del pedido, y `NO_PERMISSION` sin él. En el despacho se elige: pedir el
+ * repartidor de PedidosYa (TEST) o, solo si la sucursal tiene el reparto propio habilitado, asignar un motorista propio.
+ * `PROVIDER_BLOCKED_EXTERNAL` queda en el enum (valor heredado, ya no se emite). `DISPATCH_NOT_AVAILABLE` solo se emite para un
+ * proveedor desconocido.
  */
 export function availableActionsFor(
   order: { status: string; fulfillmentType: string; deliveryProvider: string | null },
@@ -226,10 +227,7 @@ function dispatchAction(
   provider: string | null,
   canDo: (permission: string) => boolean,
 ): ActionState {
-  if (provider === 'PEDIDOSYA') {
-    return { action: 'dispatch', enabled: false, disabledReason: 'PROVIDER_BLOCKED_EXTERNAL' };
-  }
-  if (provider !== 'OWN') {
+  if (provider !== 'OWN' && provider !== 'PEDIDOSYA') {
     return { action: 'dispatch', enabled: false, disabledReason: 'DISPATCH_NOT_AVAILABLE' };
   }
   const allowed = canDo('deliveries.assign');

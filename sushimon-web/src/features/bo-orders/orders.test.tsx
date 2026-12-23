@@ -31,13 +31,15 @@ const card = (code: string) => {
 };
 
 describe('tablero de pedidos (datos reales por /v1/admin/orders, simulados)', () => {
-  it('muestra las 6 columnas con los pedidos y conteos de la sucursal del encargado', async () => {
+  it('muestra las 4 columnas con los pedidos y conteos de la sucursal del encargado', async () => {
     await renderOrders();
     expect(await screen.findByText('#MON-307057')).toBeVisible();
-    for (const name of ['Nuevo', 'Aceptado', 'Preparación', 'Listo', 'En camino', 'Finalizados']) {
+    for (const name of ['Aceptado', 'Listo', 'En camino', 'Finalizados']) {
+      expect(screen.queryByRole('region', { name: 'Nuevo' })).toBeNull();
+      expect(screen.queryByRole('region', { name: 'Preparación' })).toBeNull();
       expect(column(name)).toBeVisible();
     }
-    expect(within(column('Nuevo')).getByText('#MON-307057')).toBeVisible();
+    expect(within(column('Aceptado')).getByText('#MON-307057')).toBeVisible();
     expect(within(column('Aceptado')).getByText('#MON-307055')).toBeVisible();
     // Solo la sucursal 1: el pedido de Zona 10 (sucursal 2) no aparece (el alcance lo aplica el servidor).
     expect(screen.queryByText('#MON-307058')).toBeNull();
@@ -81,9 +83,7 @@ describe('tablero de pedidos (datos reales por /v1/admin/orders, simulados)', ()
     await waitFor(() => expect(within(column('Aceptado')).getByText('#MON-307057')).toBeVisible());
 
     await userEvent.click(card('#MON-307057').getByRole('button', { name: 'Iniciar preparación' }));
-    await waitFor(() =>
-      expect(within(column('Preparación')).getByText('#MON-307057')).toBeVisible(),
-    );
+    await waitFor(() => expect(within(column('Aceptado')).getByText('#MON-307057')).toBeVisible());
     await userEvent.click(card('#MON-307057').getByRole('button', { name: 'Marcar listo' }));
     await waitFor(() => expect(within(column('Listo')).getByText('#MON-307057')).toBeVisible());
     // Recoger en tienda: la siguiente acción es completar en sucursal (no despachar).
@@ -135,7 +135,7 @@ describe('rechazar y cancelar con motivo', () => {
     await userEvent.type(within(modal).getByRole('textbox', { name: /Motivo/ }), 'ab');
     await userEvent.click(within(modal).getByRole('button', { name: 'Confirmar rechazo' }));
     expect(await within(modal).findByRole('alert')).toHaveTextContent('al menos 3 caracteres');
-    expect(column('Nuevo')).toHaveTextContent('#MON-307057');
+    expect(column('Aceptado')).toHaveTextContent('#MON-307057');
 
     await userEvent.click(within(modal).getByRole('button', { name: 'Producto agotado' }));
     await userEvent.click(within(modal).getByRole('button', { name: 'Confirmar rechazo' }));
@@ -145,7 +145,7 @@ describe('rechazar y cancelar con motivo', () => {
     ).toBeVisible();
     expect(await within(drawer).findByText(/por Marco Antonio Gómez/)).toBeVisible();
     expect(screen.queryByRole('dialog', { name: 'Rechazar pedido' })).toBeNull();
-    await waitFor(() => expect(within(column('Nuevo')).queryByText('#MON-307057')).toBeNull());
+    await waitFor(() => expect(within(column('Aceptado')).queryByText('#MON-307057')).toBeNull());
   });
 
   it('el foco entra al modal y, al cerrar con Esc, vuelve al botón que lo abrió (sin enviar nada)', async () => {
@@ -164,7 +164,7 @@ describe('rechazar y cancelar con motivo', () => {
       expect(screen.queryByRole('dialog', { name: 'Rechazar pedido' })).toBeNull(),
     );
     expect(opener).toHaveFocus();
-    expect(within(column('Nuevo')).getByText('#MON-307057')).toBeVisible();
+    expect(within(column('Aceptado')).getByText('#MON-307057')).toBeVisible();
   });
 
   it('el foco inicial va al campo del motivo; Esc con texto escrito cierra sin enviar y devuelve el foco', async () => {
@@ -188,7 +188,7 @@ describe('rechazar y cancelar con motivo', () => {
       expect(screen.queryByRole('dialog', { name: 'Rechazar pedido' })).toBeNull(),
     );
     expect(opener).toHaveFocus();
-    expect(within(column('Nuevo')).getByText('#MON-307057')).toBeVisible();
+    expect(within(column('Aceptado')).getByText('#MON-307057')).toBeVisible();
   });
 
   it('409 desde el modal: cierra, deja el texto visible en el detalle y el foco no se pierde', async () => {
@@ -318,7 +318,7 @@ describe('conflictos y errores', () => {
     });
     await userEvent.click(card('#MON-307057').getByRole('button', { name: 'Aceptar pedido' }));
     expect(await screen.findByText(/cambió: ahora está «Rechazado»/)).toBeVisible();
-    await waitFor(() => expect(within(column('Nuevo')).queryByText('#MON-307057')).toBeNull());
+    await waitFor(() => expect(within(column('Aceptado')).queryByText('#MON-307057')).toBeNull());
   });
 
   it('200 replayed: distingue la repetición propia de la hecha por otra persona', async () => {
@@ -349,7 +349,7 @@ describe('conflictos y errores', () => {
     expect(
       await screen.findByText(/no sabemos si el cambio del pedido #MON-307057 se aplicó/),
     ).toBeVisible();
-    expect(within(column('Nuevo')).getByText('#MON-307057')).toBeVisible();
+    expect(within(column('Aceptado')).getByText('#MON-307057')).toBeVisible();
   });
 
   it('429 y 503 piden esperar con los segundos del servidor', async () => {
@@ -395,27 +395,58 @@ describe('permisos por rol (salen de availableActions del servidor)', () => {
     expect(card('#MON-307051').queryByRole('button', { name: 'Despachar' })).toBeNull();
   });
 
-  it('PedidosYa: despacho deshabilitado con «Integración pendiente de documentación del proveedor»', async () => {
-    await renderOrders('admin', (store) => {
-      const order = store.orders.find((o) => o.id === 'MON-307052')!;
-      order.delivery = {
-        provider: 'pedidosya',
-        status: 'searching',
-        riderId: null,
-        riderName: null,
-        reference: null,
-        cost: null,
-        requestedAt: order.createdAt,
-        etaAt: null,
-        deliveredAt: null,
-        simulated: true,
-      };
+  describe('PedidosYa: «Despachar» abre la elección según el reparto propio de la sucursal', () => {
+    const open = async (ownEnabled: boolean) => {
+      await renderOrders('admin', (store) => {
+        const order = store.orders.find((o) => o.id === 'MON-307052')!;
+        order.delivery = {
+          provider: 'pedidosya',
+          status: 'searching',
+          riderId: null,
+          riderName: null,
+          reference: null,
+          cost: null,
+          requestedAt: order.createdAt,
+          etaAt: null,
+          deliveredAt: null,
+          simulated: true,
+        };
+        store.deliverySettings[order.branchId] = {
+          ownDeliveryZonesEnabled: ownEnabled,
+          pedidosyaEnabled: true,
+          updatedAt: order.createdAt,
+        };
+      });
+      await screen.findByText('#MON-307052');
+      const dispatch = card('#MON-307052').getByRole('button', { name: 'Despachar' });
+      expect(dispatch).toBeEnabled();
+      await userEvent.click(dispatch);
+      expect(
+        await screen.findByRole('button', { name: /Solicitar repartidor de PedidosYa/ }),
+      ).toBeEnabled();
+    };
+
+    it('reparto propio apagado (por defecto): solo ofrece pedir el repartidor de PedidosYa y lo explica', async () => {
+      await open(false);
+      expect(await screen.findByTestId('own-riders-off')).toBeVisible();
+      expect(screen.queryByRole('button', { name: /Asignar motorista de Sushimon/ })).toBeNull();
     });
-    await screen.findByText('#MON-307052');
-    expect(card('#MON-307052').getByRole('button', { name: 'Despachar' })).toBeDisabled();
-    expect(
-      card('#MON-307052').getByText('Integración pendiente de documentación del proveedor.'),
-    ).toBeVisible();
+
+    it('reparto propio encendido: permite escoger entre motorista propio y repartidor de PedidosYa', async () => {
+      await open(true);
+      expect(
+        await screen.findByRole('button', { name: /Asignar motorista de Sushimon/ }),
+      ).toBeEnabled();
+      expect(screen.queryByTestId('own-riders-off')).toBeNull();
+    });
+
+    it('al solicitar el repartidor confirma en TEST y avisa; el pedido queda con envío vivo', async () => {
+      await open(false);
+      await userEvent.click(
+        screen.getByRole('button', { name: /Solicitar repartidor de PedidosYa/ }),
+      );
+      expect(await screen.findByText(/Repartidor de PedidosYa solicitado para/)).toBeVisible();
+    });
   });
 
   it('cocina avanza la preparación pero NO ve cancelar; staff no ve rechazar', async () => {
@@ -469,12 +500,16 @@ describe('vista de tabla', () => {
       'aria-selected',
       'true',
     );
+    // «Aceptado» une pendientes, aceptados y en preparación: aparecen ambos.
     await userEvent.click(within(tabs).getByRole('tab', { name: /^Aceptado/ }));
     expect(await screen.findByRole('heading', { name: 'Aceptado' })).toBeVisible();
+    expect(await screen.findByRole('button', { name: 'Ver detalle de #MON-307057' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Ver detalle de #MON-307055' })).toBeVisible();
+    // Otro grupo filtra en el servidor: ya no salen.
+    await userEvent.click(within(tabs).getByRole('tab', { name: /^Finalizados/ }));
     await waitFor(() =>
       expect(screen.queryByRole('button', { name: 'Ver detalle de #MON-307057' })).toBeNull(),
     );
-    expect(screen.getByRole('button', { name: 'Ver detalle de #MON-307055' })).toBeVisible();
   });
 
   it('busca por nombre en el servidor, no ofrece filtro por tipo (ADR-0036) y limpia los filtros', async () => {

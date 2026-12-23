@@ -43,6 +43,10 @@ export interface FakeOrder {
   status: string;
   fulfillmentType: 'PICKUP' | 'DELIVERY';
   deliveryProvider: 'OWN' | 'PEDIDOSYA' | null;
+  /** Reparto propio habilitado en la sucursal (solo importa para pedidos PEDIDOSYA); por defecto, apagado. */
+  ownEnabled?: boolean;
+  /** Hay un envío de PedidosYa vivo (por defecto, no). */
+  courierActive?: boolean;
   customerName: string;
   customerPhone: string;
   municipalityName: string;
@@ -128,6 +132,8 @@ export class FakeActiveDeliveriesPort implements RiderActiveDeliveriesPort {
  * `OrderTransitionsService.apply` escriba el pedido en LA MISMA transacción (`ordersRepository()`).
  */
 export class FakeDeliveriesRepo {
+  /** Solo pruebas: fuerza el resultado de `switchProviderToOwn` (simula una carrera con un envío de PedidosYa). */
+  switchOverride: (() => boolean) | null = null;
   orders = new Map<string, FakeOrder>();
   deliveries = new Map<string, FakeDelivery>();
   history: FakeDeliveryHistory[] = [];
@@ -477,9 +483,21 @@ export class FakeDeliveriesRepo {
           deliveryProvider: o.deliveryProvider,
           updatedAt: o.updatedAt,
           existing: d ? { id: d.id, status: d.status, version: d.version } : null,
+          ownEnabled: o.ownEnabled ?? false,
+          courierActive: o.courierActive ?? false,
         };
         this.afterRead?.();
         return Promise.resolve(read);
+      },
+      switchProviderToOwn: (orderId) => {
+        this.calls.push('switch');
+        if (this.switchOverride) return Promise.resolve(this.switchOverride());
+        const o = this.orders.get(orderId);
+        if (!o || o.deliveryProvider !== 'PEDIDOSYA' || o.courierActive === true) {
+          return Promise.resolve(false);
+        }
+        o.deliveryProvider = 'OWN';
+        return Promise.resolve(true);
       },
       insert: (orderId, branchId, changedBy) => {
         this.calls.push('insert');

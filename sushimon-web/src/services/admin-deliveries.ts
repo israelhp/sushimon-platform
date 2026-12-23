@@ -1,4 +1,5 @@
 import type {
+  CourierShipmentResult,
   AdminDelivery,
   AdminDeliveryCommandResult,
   AdminDeliveryPage,
@@ -92,3 +93,13 @@ export const cancelAdminDelivery = (
   id: string,
   input: { expectedVersion: number; reason: string },
 ) => client.post<AdminDeliveryCommandResult>(paths.adminDeliveryCancel(id), input);
+
+/**
+ * Despacho con PedidosYa (SOLO TEST, ADR-0038). `request…` cotiza y confirma en el servidor con `isTest: true`; la web nunca llama a
+ * PedidosYa. Crear un pedido jamás lo hace: solo esta acción explícita del personal (`deliveries.assign`).
+ */
+export const getAdminOrderCourierShipment = (client: DataClient, orderId: string) =>
+  client.get<CourierShipmentResult>(paths.adminOrderCourierShipment(orderId));
+
+export const requestAdminOrderCourier = (client: DataClient, orderId: string) =>
+  client.post<CourierShipmentResult>(paths.adminOrderCourierShipment(orderId), {});

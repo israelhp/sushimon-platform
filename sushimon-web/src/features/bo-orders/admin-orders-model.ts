@@ -43,16 +43,14 @@ export const isTerminalStatus = (status: OrderLifecycleStatus) =>
 
 // ── Columnas del tablero (agrupadas como el prototipo) ──────────────────────────────────────────
 
-export type BoardGroupKey =
-  'nuevo' | 'aceptado' | 'preparacion' | 'listo' | 'en_camino' | 'finalizados';
+export type BoardGroupKey = 'aceptado' | 'listo' | 'en_camino' | 'finalizados';
 
 export const BOARD_GROUPS: readonly {
   key: BoardGroupKey;
   statuses: readonly OrderLifecycleStatus[];
 }[] = [
-  { key: 'nuevo', statuses: ['pending'] },
-  { key: 'aceptado', statuses: ['accepted'] },
-  { key: 'preparacion', statuses: ['preparing'] },
+  // Sin columnas «Nuevo» ni «Preparación»: los pedidos por aceptar y en cocina conviven en «Aceptado» (con sus acciones).
+  { key: 'aceptado', statuses: ['pending', 'accepted', 'preparing'] },
   { key: 'listo', statuses: ['ready'] },
   { key: 'en_camino', statuses: ['on_the_way'] },
   { key: 'finalizados', statuses: ['delivered', 'picked_up', 'rejected', 'cancelled'] },
@@ -67,7 +65,7 @@ export interface BoardGroup {
   items: AdminOrderSummary[];
 }
 
-/** Agrupa las 9 columnas del servidor en las 6 del prototipo. El orden de cada columna lo decide el servidor. */
+/** Agrupa las 9 columnas del servidor en las 4 del tablero. El orden de cada columna lo decide el servidor. */
 export function groupBoard(board: Pick<AdminOrderBoard, 'columns'>): BoardGroup[] {
   const byStatus = new Map<OrderLifecycleStatus, AdminOrderBoardColumn>(
     board.columns.map((c) => [c.status, c]),

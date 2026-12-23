@@ -7,7 +7,6 @@ import type { CartRejection } from '@/lib/cart-rules';
 import type { CatalogProduct } from '../catalog/catalog-product';
 import { productName } from '../catalog/localized';
 import { useOptionalOrderMode } from '../order-mode/order-mode-context';
-import { useOrderSheet } from '../store-shell/store-shell-context';
 import { buildAddInput } from './add-input';
 import { useCartActions } from './cart-context';
 
@@ -36,8 +35,8 @@ export const REJECTION_KEY = {
 } as const satisfies Record<CartRejection, string>;
 
 /**
- * F18 — Único camino para agregar al carrito desde la UI (tarjetas, ficha, repetir pedido). Exige sucursal elegida (si no, abre la
- * hoja de modo de pedido), construye la línea, unifica productos idénticos, avisa por
+ * F18 — Único camino para agregar al carrito desde la UI (tarjetas, ficha, repetir pedido). Exige la sucursal de trabajo (automática; si aún
+ * no cargó, avisa), construye la línea, unifica productos idénticos, avisa por
  * `aria-live` y explica con un mensaje cualquier tope o sucursal distinta (nunca recorta ni vacía en silencio).
  */
 export function useAddToCart() {
@@ -46,13 +45,11 @@ export function useAddToCart() {
   const locale = useLocale();
   const { notify } = useToast();
   const mode = useOptionalOrderMode();
-  const orderSheet = useOrderSheet();
   const branchId = mode?.mode.branchId ?? null;
 
   const addProduct = useCallback(
     ({ product, quantity, note, replaceLineId }: AddProductArgs): AddOutcome | null => {
       if (!branchId) {
-        orderSheet.open();
         notify(t('cart.needBranch'), { tone: 'warn' });
         return null;
       }
@@ -74,10 +71,10 @@ export function useAddToCart() {
       }
       return { lineId: result.lineId, merged: result.merged };
     },
-    [branchId, cart, locale, notify, orderSheet, t],
+    [branchId, cart, locale, notify, t],
   );
 
-  /** «Agregar» de una tarjeta: agrega 1 unidad directo (sin sucursal elegida abre la hoja de modo de pedido). */
+  /** «Agregar» de una tarjeta: agrega 1 unidad directo (sin sucursal todavía, solo avisa). */
   const quickAdd = useCallback(
     (product: CatalogProduct) => {
       addProduct({ product, quantity: 1 });

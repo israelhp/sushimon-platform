@@ -50,6 +50,8 @@ export interface FulfillmentInput {
   customerAddressId?: string | undefined;
   municipalityId?: string | undefined;
   zone?: string | null | undefined;
+  /** Punto de entrega (sin municipio ni zona); el envío lo cotiza PedidosYa (TEST). */
+  deliveryPoint?: object | undefined;
   deliveryProvider?: CourierProvider | undefined;
 }
 
@@ -64,13 +66,17 @@ export function assertFulfillmentShape(f: FulfillmentInput): void {
   }
   const hasAddress = f.customerAddressId !== undefined;
   const hasMunicipality = f.municipalityId !== undefined;
-  if (hasAddress === hasMunicipality) {
+  const hasPoint = f.deliveryPoint !== undefined;
+  if ([hasAddress, hasMunicipality, hasPoint].filter(Boolean).length !== 1) {
     throw new BadRequestException([
-      'fulfillment: DELIVERY exige exactamente uno de customerAddressId o municipalityId',
+      'fulfillment: DELIVERY exige exactamente uno de customerAddressId, municipalityId o deliveryPoint',
     ]);
   }
-  if (hasAddress && f.zone !== undefined) {
+  if (!hasMunicipality && f.zone !== undefined) {
     throw new BadRequestException(['fulfillment: zone solo acompaña a municipalityId']);
+  }
+  if (hasPoint && f.deliveryProvider !== undefined && f.deliveryProvider !== 'PEDIDOSYA') {
+    throw new BadRequestException(['fulfillment: con deliveryPoint solo se admite PEDIDOSYA']);
   }
 }
 
@@ -211,6 +217,64 @@ export function decideDelivery(
     selectedProvider: null,
     feeCents: null,
     blockers: [allUnavailable ? 'DELIVERY_UNAVAILABLE' : 'DELIVERY_UNVERIFIED'],
+  };
+}
+
+/** Ciudad con la que se rotula el snapshot de un pedido por punto (operación solo en Guatemala; no hay municipio). */
+export const POINT_ORDER_CITY = 'Guatemala';
+
+/** Resultado de la cotización por punto (puerto) ya reducido a lo que decide el checkout. */
+export interface PointQuoteView {
+  status: 'PRICED' | 'NOT_COVERED' | 'UNKNOWN';
+  feeCents?: number;
+  integrationStatus: 'BLOCKED_EXTERNAL' | 'MOCK' | 'TEST' | 'LIVE';
+  reason?: string;
+}
+
+/**
+ * Entrega de un punto: SOLO PedidosYa (el envío lo cotiza el proveedor; la tarifa al cliente es esa cotización). `OWN` no
+ * aplica sin municipio/zona. `UNKNOWN` (fallo, apagado) => `DELIVERY_UNVERIFIED`; fuera de zona => `DELIVERY_UNAVAILABLE`.
+ */
+export function decidePointDelivery(
+  quote: PointQuoteView,
+  requested: CourierProvider | undefined,
+): DeliveryDecision {
+  const priced = quote.status === 'PRICED' && quote.feeCents !== undefined;
+  const option: CheckoutDeliveryOptionDto = {
+    provider: 'PEDIDOSYA',
+    enabled: true,
+    coverageStatus: priced
+      ? 'AVAILABLE'
+      : quote.status === 'NOT_COVERED'
+        ? 'UNAVAILABLE'
+        : 'UNKNOWN',
+    integrationStatus: quote.integrationStatus,
+    simulated: false,
+    customerFee: priced ? centsToMoney(quote.feeCents as number) : null,
+    selectable: priced,
+    ...(priced ? {} : { unavailableReason: quote.reason ?? 'NO_ZONE_COVERAGE' }),
+  };
+  if (requested !== undefined && requested !== 'PEDIDOSYA') {
+    return {
+      options: [option],
+      selectedProvider: null,
+      feeCents: null,
+      blockers: ['DELIVERY_PROVIDER_NOT_SELECTABLE'],
+    };
+  }
+  if (priced) {
+    return {
+      options: [option],
+      selectedProvider: 'PEDIDOSYA',
+      feeCents: quote.feeCents as number,
+      blockers: [],
+    };
+  }
+  return {
+    options: [option],
+    selectedProvider: null,
+    feeCents: null,
+    blockers: [quote.status === 'NOT_COVERED' ? 'DELIVERY_UNAVAILABLE' : 'DELIVERY_UNVERIFIED'],
   };
 }
 

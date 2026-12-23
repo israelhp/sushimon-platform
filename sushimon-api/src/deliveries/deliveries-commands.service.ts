@@ -112,6 +112,14 @@ export class DeliveriesCommandsService {
             return this.applied(staff, reopened, 'cancelled', 'reopened');
           }
           this.assertOrderEligible(order);
+          // Pedido cotizado por PedidosYa que el restaurante decide repartir con su motorista: se pasa a reparto propio en ESTA
+          // transacción (la entrega solo admite pedidos OWN). Si una carrera creó un envío de PedidosYa, 0 filas => no elegible.
+          if (
+            order.deliveryProvider === 'PEDIDOSYA' &&
+            !(await tx.switchProviderToOwn(order.orderId))
+          ) {
+            throw deliveryOrderNotEligible(['ORDER_HAS_COURIER_SHIPMENT']);
+          }
           const created = await tx.insert(order.orderId, order.branchId, staff.staffId);
           // 0 filas = otra transacción creó la entrega entre la lectura y el INSERT (UNIQUE(order_id)): idempotente.
           if (!created) {
@@ -356,7 +364,8 @@ export class DeliveriesCommandsService {
   }
 
   private assertOrderEligible(
-    order: Pick<OrderForDelivery, 'status' | 'fulfillmentType' | 'deliveryProvider'>,
+    order: Pick<OrderForDelivery, 'status' | 'fulfillmentType' | 'deliveryProvider'> &
+      Partial<Pick<OrderForDelivery, 'ownEnabled' | 'courierActive'>>,
   ): void {
     const violations = orderEligibilityViolations(order);
     if (violations.length > 0) throw deliveryOrderNotEligible(violations);

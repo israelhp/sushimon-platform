@@ -3,9 +3,13 @@ import { PrismaService } from '../database/prisma.service.js';
 import type { CourierOperationEntry } from './pedidosya.config.js';
 import type { ShipmentOrderSource } from './shipping-request.mapper.js';
 
-/** Lo mínimo del pedido que necesita el envío. NO incluye nombre, teléfono ni correo del cliente. */
+/**
+ * Lo mínimo del pedido que necesita el envío. El nombre y teléfono del destinatario (`source.dropOff.contact`) viajan a PedidosYa
+ * SOLO en TEST, por autorización del propietario (2026-12-23, ADR-0038 adenda); el correo nunca.
+ */
 export interface ShipmentOrderRecord {
   id: string;
+  branchId: string;
   fulfillmentType: string;
   deliveryProvider: string | null;
   status: string;
@@ -103,13 +107,16 @@ export class CourierShipmentsRepository {
     return this.update(id, { state: 'FAILED', lastErrorCode: errorCode });
   }
 
-  /** Pedido + dirección de entrega + sucursal. Sin datos personales del cliente (nombre, teléfono, correo). */
+  /** Pedido + dirección de entrega + sucursal + nombre y teléfono del destinatario (nunca el correo). */
   async findOrderForShipment(orderId: string): Promise<ShipmentOrderRecord | null> {
     const o = await this.prisma.order.findUnique({
       where: { id: orderId },
       select: {
         id: true,
+        branchId: true,
         orderNumber: true,
+        customerName: true,
+        customerPhone: true,
         fulfillmentType: true,
         deliveryProvider: true,
         status: true,
@@ -131,6 +138,7 @@ export class CourierShipmentsRepository {
     if (!o || !o.address) return null;
     return {
       id: o.id,
+      branchId: o.branchId,
       fulfillmentType: o.fulfillmentType,
       deliveryProvider: o.deliveryProvider,
       status: o.status,
@@ -143,6 +151,7 @@ export class CourierShipmentsRepository {
           zone: o.address.zone,
           latitude: o.address.latitude?.toString() ?? null,
           longitude: o.address.longitude?.toString() ?? null,
+          contact: { name: o.customerName, phone: o.customerPhone },
         },
         branch: {
           name: o.branch.name,
@@ -153,6 +162,24 @@ export class CourierShipmentsRepository {
         },
       },
     };
+  }
+
+  /** Último envío (cualquier estado) del pedido, o `null`. */
+  findLatestByOrder(orderId: string): Promise<CourierShipmentRecord | null> {
+    return this.prisma.courierShipment.findFirst({
+      where: { orderId },
+      orderBy: { createdAt: 'desc' },
+      select: SELECT,
+    }) as Promise<CourierShipmentRecord | null>;
+  }
+
+  /** `branch_delivery_settings.pedidosya_enabled` (indicador administrativo; sin fila = habilitado). */
+  async pedidosyaEnabledFor(branchId: string): Promise<boolean> {
+    const s = await this.prisma.branchDeliverySettings.findUnique({
+      where: { branchId },
+      select: { pedidosyaEnabled: true },
+    });
+    return s?.pedidosyaEnabled ?? true;
   }
 
   findById(id: string): Promise<CourierShipmentRecord | null> {

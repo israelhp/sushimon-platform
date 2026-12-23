@@ -44,11 +44,17 @@ describe('overlays con carga perezosa (P3)', () => {
 
   it('el guard de sucursal solo carga su diálogo cuando hay un desajuste real', async () => {
     const view = await renderStore(<StoreOverlays />, { branchId: 'sucursal-1' });
-    await act(async () => view.api().cart.add(cartInput('dumplings', 1)));
+    await act(async () =>
+      view.api().cart.add(cartInput('dynamita-roll', 1, '', { unitCents: 8200 })),
+    );
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
     await act(async () => view.api().mode.update({ branchId: 'sucursal-2' }));
     expect(
-      await screen.findByRole('alertdialog', { name: 'Cambiaste de sucursal' }, { timeout: 4000 }),
+      await screen.findByRole(
+        'alertdialog',
+        { name: 'Tu dirección la atiende otra sucursal' },
+        { timeout: 4000 },
+      ),
     ).toBeInTheDocument();
   });
 });

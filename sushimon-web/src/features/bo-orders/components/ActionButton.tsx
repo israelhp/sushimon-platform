@@ -8,6 +8,7 @@ import { cn } from '@/lib/cn';
 import type { AdminOrderActionState, AdminOrderSummary } from '@/lib/data-access/models';
 import { dispatchEnabled, dispatchInfo, primaryAction } from '../admin-orders-model';
 import { DELIVERY_PARAM } from '@/features/bo-deliveries/components/OwnDeliveriesView';
+import { CourierDispatchModal } from '@/features/bo-deliveries/components/CourierDispatchModal';
 import { useDeliveryActions } from '@/features/bo-deliveries/use-delivery-actions';
 import { useAdminOrderActions, type ActionResult } from '../use-admin-order-actions';
 import { ACTION_CLASS, useAdminOrderText } from '../use-admin-order-text';
@@ -64,7 +65,14 @@ export function DispatchNotice({
 }) {
   const t = useTranslations('backoffice.orders.live');
   const text = useAdminOrderText();
-  if (dispatchEnabled(order)) return <OwnDispatchButton order={order} compact={compact} />;
+  if (dispatchEnabled(order)) {
+    // Un pedido cotizado por PedidosYa se despacha eligiendo: repartidor de PedidosYa (TEST) o, si la sucursal lo habilitó, motorista propio.
+    return order.deliveryProvider === 'PEDIDOSYA' ? (
+      <CourierDispatchButton order={order} compact={compact} />
+    ) : (
+      <OwnDispatchButton order={order} compact={compact} />
+    );
+  }
   const info = dispatchInfo(order);
   if (!info) return null;
   const note = text.dispatchNote(info);
@@ -76,6 +84,24 @@ export function DispatchNotice({
       <span className="xs muted" style={{ fontWeight: 600, display: 'block', marginTop: 4 }}>
         {compact ? text.dispatchNote(info) : note}
       </span>
+    </div>
+  );
+}
+
+/** Abre el despacho de un pedido de PedidosYa: pedir el repartidor (TEST) o, con el reparto propio habilitado, asignar un motorista. */
+function CourierDispatchButton({ order, compact }: { order: AdminOrderSummary; compact: boolean }) {
+  const t = useTranslations('backoffice.orders.live');
+  const td = useTranslations('backoffice.orders.live.dispatchOwn');
+  const [open, setOpen] = useState(false);
+  return (
+    <div className={compact ? 'dispatch-note' : undefined}>
+      <button type="button" className="btn sm block btn-primary" onClick={() => setOpen(true)}>
+        {t('actions.dispatch')}
+      </button>
+      <span className="xs muted" style={{ fontWeight: 600, display: 'block', marginTop: 4 }}>
+        {td('hintChoose')}
+      </span>
+      {open ? <CourierDispatchModal order={order} onClose={() => setOpen(false)} /> : null}
     </div>
   );
 }

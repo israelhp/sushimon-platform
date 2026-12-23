@@ -1,4 +1,4 @@
-import { checkZone, requiresZone } from '@/features/order-mode/draft';
+import { requiresZone } from '@/features/order-mode/draft';
 
 /**
  * Modelo PURO del checkout (sin React): borrador, reductor y validaciones. Devuelve CLAVES de mensajes
@@ -156,9 +156,6 @@ export type ValidationKey =
 
 export type ContactErrors = Partial<Record<keyof ContactForm, ValidationKey>>;
 export interface AddressErrors {
-  department?: ValidationKey;
-  municipality?: ValidationKey;
-  zone?: ValidationKey;
   address?: ValidationKey;
 }
 
@@ -185,18 +182,9 @@ export function validateContact(contact: ContactForm): ContactErrors {
   return errors;
 }
 
-export function validateAddress(
-  address: AddressForm,
-  nonexistentZones: readonly number[] = [],
-): AddressErrors {
+/** ADR-0013 (addendum 2026-12-14): solo la dirección exacta; departamento, municipio y zona ya no se piden. */
+export function validateAddress(address: Pick<AddressForm, 'line'>): AddressErrors {
   const errors: AddressErrors = {};
-  if (!address.department) errors.department = 'validation.department';
-  if (!address.municipality) errors.municipality = 'validation.municipality';
-  if (requiresZone(address.department, address.municipality)) {
-    const zone = checkZone(address.zone, nonexistentZones);
-    if (zone === 'required') errors.zone = 'validation.zone';
-    if (zone === 'invalid') errors.zone = 'mode.errZoneInvalid';
-  }
   if (address.line.trim().length < MIN_ADDRESS_LINE) errors.address = 'validation.address';
   return errors;
 }

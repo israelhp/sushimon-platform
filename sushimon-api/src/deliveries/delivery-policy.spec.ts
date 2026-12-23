@@ -216,7 +216,14 @@ describe('elegibilidad del pedido y motivo', () => {
     expect(orderEligibilityViolations({ ...ok, status: 'pending' })).toEqual([
       'ORDER_STATUS_NOT_DISPATCHABLE',
     ]);
-    expect(orderEligibilityViolations({ ...ok, deliveryProvider: 'PEDIDOSYA' })).toEqual([
+    // PedidosYa: solo es elegible si la sucursal habilitó el reparto propio y no hay un envío de PedidosYa vivo.
+    const py = { ...ok, deliveryProvider: 'PEDIDOSYA' };
+    expect(orderEligibilityViolations(py)).toEqual(['OWN_DELIVERY_DISABLED']);
+    expect(orderEligibilityViolations({ ...py, ownEnabled: true })).toEqual([]);
+    expect(orderEligibilityViolations({ ...py, ownEnabled: true, courierActive: true })).toEqual([
+      'ORDER_HAS_COURIER_SHIPMENT',
+    ]);
+    expect(orderEligibilityViolations({ ...ok, deliveryProvider: 'OTRO' })).toEqual([
       'ORDER_PROVIDER_NOT_OWN',
     ]);
     expect(

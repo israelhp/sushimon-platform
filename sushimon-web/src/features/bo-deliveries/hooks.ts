@@ -20,9 +20,11 @@ import {
   cancelAdminDelivery,
   createAdminDelivery,
   getAdminDelivery,
+  getAdminOrderCourierShipment,
   listAdminDeliveries,
   markAdminDeliveryDelivered,
   markAdminDeliveryPickedUp,
+  requestAdminOrderCourier,
   returnAdminDeliveryToBranch,
   unassignRiderFromAdminDelivery,
   type AdminDeliveryFilters,
@@ -276,6 +278,35 @@ export function useDeliveryCommand() {
         AFFECTS_RIDERS.includes(input.kind)
           ? qc.invalidateQueries({ queryKey: queryKeys.backoffice.adminRiders.all })
           : Promise.resolve(),
+      ]);
+    },
+  });
+}
+
+/** Último envío de PedidosYa (TEST) del pedido, o `shipment: null`. */
+export function useCourierShipment(orderId: string | null) {
+  const client = useDataClient();
+  const staffKey = useStaffKey();
+  return useQuery({
+    queryKey: queryKeys.backoffice.adminDeliveries.courierShipment(staffKey, orderId ?? ''),
+    queryFn: () => getAdminOrderCourierShipment(client, orderId as string),
+    enabled: !!orderId,
+  });
+}
+
+/** Pide el repartidor de PedidosYa (TEST). SIN actualización optimista: se relee el envío y los pedidos al terminar. */
+export function useRequestCourier() {
+  const client = useDataClient();
+  const staffKey = useStaffKey();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (orderId: string) => requestAdminOrderCourier(client, orderId),
+    onSettled: async (_result, _error, orderId) => {
+      await Promise.all([
+        qc.invalidateQueries({
+          queryKey: queryKeys.backoffice.adminDeliveries.courierShipment(staffKey, orderId),
+        }),
+        qc.invalidateQueries({ queryKey: queryKeys.backoffice.adminOrders.all }),
       ]);
     },
   });

@@ -25,6 +25,15 @@ export function canonicalInput(
     p: fulfillment.deliveryProvider ?? null,
     a: fulfillment.customerAddressId?.toLowerCase() ?? null,
     m: fulfillment.municipalityId?.toLowerCase() ?? null,
+    pt: fulfillment.deliveryPoint
+      ? {
+          a: fulfillment.deliveryPoint.addressLine.trim().toLowerCase(),
+          la: fulfillment.deliveryPoint.latitude.toFixed(5),
+          lo: fulfillment.deliveryPoint.longitude.toFixed(5),
+          n: fulfillment.deliveryPoint.recipientName.trim().toLowerCase(),
+          p: fulfillment.deliveryPoint.recipientPhone.replace(/[^0-9+]/g, ''),
+        }
+      : null,
     z: zoneLabel === null ? null : zoneLabel.toLowerCase(),
     c: coupon,
     l: lines,
