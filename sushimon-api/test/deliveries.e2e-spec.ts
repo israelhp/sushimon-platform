@@ -492,7 +492,8 @@ describe('Entregas propias del backoffice (e2e, F28)', () => {
 
     it.each([
       ['PICKUP', { fulfillmentType: 'PICKUP' }, 'ORDER_NOT_DELIVERY'],
-      ['PEDIDOSYA', { deliveryProvider: 'PEDIDOSYA' }, 'ORDER_PROVIDER_NOT_OWN'],
+      // Con el reparto propio apagado en la sucursal (por defecto), un pedido PedidosYa no admite entrega propia.
+      ['PEDIDOSYA', { deliveryProvider: 'PEDIDOSYA' }, 'OWN_DELIVERY_DISABLED'],
       ['pending', { status: 'pending' }, 'ORDER_STATUS_NOT_DISPATCHABLE'],
       ['terminal', { status: 'cancelled' }, 'ORDER_STATUS_NOT_DISPATCHABLE'],
       ['on_the_way', { status: 'on_the_way' }, 'ORDER_STATUS_NOT_DISPATCHABLE'],
@@ -1178,7 +1179,7 @@ describe('Binding real de los puertos de F28 (R27 R32 R33 R39)', () => {
     }
   });
 
-  it('R33 `dispatch` habilitada para OWN con deliveries.assign (matriz real; PEDIDOSYA sigue bloqueada)', async () => {
+  it('R33 `dispatch` habilitada para OWN y PEDIDOSYA con deliveries.assign (matriz real)', async () => {
     const { availableActionsFor } = await import('../src/orders/admin/order-transition.matrix.js');
     const find = (provider: 'OWN' | 'PEDIDOSYA', canDo: () => boolean) =>
       availableActionsFor(
@@ -1186,9 +1187,10 @@ describe('Binding real de los puertos de F28 (R27 R32 R33 R39)', () => {
         canDo,
       ).find((a) => a.action === 'dispatch');
     expect(find('OWN', () => true)).toMatchObject({ enabled: true, disabledReason: null });
-    expect(find('PEDIDOSYA', () => true)).toMatchObject({
+    expect(find('PEDIDOSYA', () => true)).toMatchObject({ enabled: true, disabledReason: null });
+    expect(find('PEDIDOSYA', () => false)).toMatchObject({
       enabled: false,
-      disabledReason: 'PROVIDER_BLOCKED_EXTERNAL',
+      disabledReason: 'NO_PERMISSION',
     });
   });
 });
